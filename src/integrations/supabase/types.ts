@@ -14,16 +14,195 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      alarms: {
+        Row: {
+          active: boolean
+          cleared_at: string | null
+          code: string
+          device_id: string
+          id: string
+          message: string
+          raised_at: string
+          severity: string
+        }
+        Insert: {
+          active?: boolean
+          cleared_at?: string | null
+          code: string
+          device_id: string
+          id?: string
+          message: string
+          raised_at?: string
+          severity?: string
+        }
+        Update: {
+          active?: boolean
+          cleared_at?: string | null
+          code?: string
+          device_id?: string
+          id?: string
+          message?: string
+          raised_at?: string
+          severity?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alarms_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      commands: {
+        Row: {
+          acknowledged_at: string | null
+          command: string
+          created_at: string
+          device_id: string
+          device_message: string | null
+          expires_at: string
+          id: string
+          payload: Json
+          requested_by: string
+          status: string
+        }
+        Insert: {
+          acknowledged_at?: string | null
+          command: string
+          created_at?: string
+          device_id: string
+          device_message?: string | null
+          expires_at?: string
+          id?: string
+          payload?: Json
+          requested_by: string
+          status?: string
+        }
+        Update: {
+          acknowledged_at?: string | null
+          command?: string
+          created_at?: string
+          device_id?: string
+          device_message?: string | null
+          expires_at?: string
+          id?: string
+          payload?: Json
+          requested_by?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "commands_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: false
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      device_status: {
+        Row: {
+          device_id: string
+          last_seen_at: string | null
+          outputs: Json
+          runtime_seconds: number
+          state: string
+          updated_at: string
+        }
+        Insert: {
+          device_id: string
+          last_seen_at?: string | null
+          outputs?: Json
+          runtime_seconds?: number
+          state?: string
+          updated_at?: string
+        }
+        Update: {
+          device_id?: string
+          last_seen_at?: string | null
+          outputs?: Json
+          runtime_seconds?: number
+          state?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "device_status_device_id_fkey"
+            columns: ["device_id"]
+            isOneToOne: true
+            referencedRelation: "devices"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      devices: {
+        Row: {
+          created_at: string
+          eo_smps_enabled: boolean
+          firmware_version: string | null
+          hardware_id: string
+          id: string
+          name: string
+          owner_id: string
+          wifi_ssid: string | null
+        }
+        Insert: {
+          created_at?: string
+          eo_smps_enabled?: boolean
+          firmware_version?: string | null
+          hardware_id: string
+          id?: string
+          name?: string
+          owner_id: string
+          wifi_ssid?: string | null
+        }
+        Update: {
+          created_at?: string
+          eo_smps_enabled?: boolean
+          firmware_version?: string | null
+          hardware_id?: string
+          id?: string
+          name?: string
+          owner_id?: string
+          wifi_ssid?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
     }
     Enums: {
-      [_ in never]: never
+      app_role: "admin" | "technician" | "user"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -150,6 +329,8 @@ export type CompositeTypes<
 
 export const Constants = {
   public: {
-    Enums: {},
+    Enums: {
+      app_role: ["admin", "technician", "user"],
+    },
   },
 } as const
