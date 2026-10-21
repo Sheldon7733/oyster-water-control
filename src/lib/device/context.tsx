@@ -1,0 +1,98 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { supabase } from "@/integrations/supabase/client";
+import { createCloudService } from "./cloud";
+import { demoService, resetDemo } from "./demo";
+import type { DeviceService, DeviceSnapshot } from "./types";
+
+type Selection = { mode: "none" } | { mode: "demo" } | { mode: "cloud"; id: string };
+const KEY = "oyster.selection";
+
+interface Ctx {
+  ready: boolean;
+  selection: Selection;
+  service: DeviceService | null;
+  snapshot: DeviceSnapshot | null;
+  error: string | null;
+  isDemo: boolean;
+  select(s: Selection): void;
+  refresh(): Promise<void>;
+}
+
+const DeviceCtx = createContext<Ctx | null>(null);
+
+export function DeviceProvider({ children }: { children: ReactNode }) {
+  const [ready, setReady] = useState(false);
+  const [selection, setSelection] = useState<Selection>({ mode: "none" });
+  const [snapshot, setSnapshot] = useState<DeviceSnapshot | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Restore selection; fall back to the user's first registered device.
+  useEffect(() => {
+    (async () => {
+      let sel: Selection = { mode: "none" };
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) sel = JSON.parse(raw);
+      } catch {
+        /* ignore */
+      }
+      if (sel.mode === "none") {
+        const { data } = await supabase.from("devices").select("id").order("created_at").limit(1);
+        if (data?.[0]) sel = { mode: "cloud", id: data[0].id };
+      }
+      setSelection(sel);
+      setReady(true);
+    })();
+  }, []);
+
+  const service = useMemo<DeviceService | null>(() => {
+    if (selection.mode === "demo") return demoService;
+    if (selection.mode === "cloud") return createCloudService(selection.id);
+    return null;
+  }, [selection]);
+
+  const refresh = useCallback(async () => {
+    if (!service) {
+      setSnapshot(null);
+      return;
+    }
+    try {
+      setSnapshot(await service.load());
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not load device.");
+    }
+  }, [service]);
+
+  useEffect(() => {
+    setSnapshot(null);
+    void refresh();
+    if (!service) return;
+    const t = setInterval(refresh, service.kind === "demo" ? 1000 : 3000);
+    return () => clearInterval(t);
+  }, [service, refresh]);
+
+  const select = useCallback((s: Selection) => {
+    if (s.mode === "demo") resetDemo();
+    localStorage.setItem(KEY, JSON.stringify(s));
+    setSelection(s);
+  }, []);
+
+  return (
+    <DeviceCtx.Provider
+      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh }}
+    >
+      {children}
+    </DeviceCtx.Provider>
+  );
+}
+
+export function useDevice() {
+  const c = useContext(DeviceCtx);
+  if (!c) throw new Error("useDevice outside DeviceProvider");
+  return c;
+}
+
+export function clearDeviceSelection() {
+  localStorage.removeItem(KEY);
+}
