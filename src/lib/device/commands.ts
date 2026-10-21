@@ -1,0 +1,47 @@
+import type { DeviceCommand, OutputKey } from "./types";
+
+export const COMMAND_TTL_MS = 60_000;
+/** Device counts as online only if it reported within this window. */
+export const ONLINE_WINDOW_MS = 90_000;
+
+/** A pending command past its expiry is treated as expired, whatever the DB says. */
+export function effectiveStatus(cmd: DeviceCommand, now = Date.now()): DeviceCommand["status"] {
+  if (cmd.status === "pending" && new Date(cmd.expiresAt).getTime() <= now) return "expired";
+  return cmd.status;
+}
+
+/** STOP takes priority: queued START/CLEAN are superseded when STOP is queued. */
+export function applyStopPriority(queue: DeviceCommand[], incoming: DeviceCommand): DeviceCommand[] {
+  if (incoming.command !== "STOP") return [...queue, incoming];
+  return [
+    ...queue.map((c) =>
+      c.status === "pending" && (c.command === "START" || c.command === "CLEAN")
+        ? { ...c, status: "superseded" as const }
+        : c,
+    ),
+    incoming,
+  ];
+}
+
+export function connectionFromLastSeen(lastSeenAt: string | null, now = Date.now()) {
+  if (!lastSeenAt) return "never_reported" as const;
+  return now - new Date(lastSeenAt).getTime() <= ONLINE_WINDOW_MS ? ("online" as const) : ("offline" as const);
+}
+
+/** Latest requested state per output (from SET_OUTPUT commands that are still live or acked). */
+export function requestedOutputs(commands: DeviceCommand[], now = Date.now()) {
+  const out: Partial<Record<OutputKey, { on: boolean; status: DeviceCommand["status"] }>> = {};
+  const sorted = [...commands].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  for (const c of sorted) {
+    if (c.command !== "SET_OUTPUT" || !c.payload.output) continue;
+    out[c.payload.output] = { on: !!c.payload.on, status: effectiveStatus(c, now) };
+  }
+  return out;
+}
+
+export function formatRuntime(seconds: number) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  const s = seconds % 60;
+  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
