@@ -1,0 +1,45 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { AppShell, Card } from "@/components/oyster/AppShell";
+import { Button } from "@/components/ui/button";
+import { useDevice, clearDeviceSelection } from "@/lib/device/context";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+
+export const Route = createFileRoute("/_authenticated/settings")({
+  head: () => ({ meta: [{ title: "Settings — OYSTER" }, { name: "description", content: "Device information and setup." }] }),
+  component: Settings,
+});
+
+function Settings() {
+  const { snapshot, isDemo, select } = useDevice();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
+  const rows: [string, string][] = snapshot
+    ? [["Name", snapshot.name], ["Device ID", snapshot.hardwareId], ["Firmware", snapshot.firmware ?? "Unknown"], ["Wi-Fi", snapshot.wifiSsid ?? "Not set"], ["EO SMPS", snapshot.eoSmpsEnabled ? "Enabled by technician" : "Disabled"]]
+    : [];
+
+  async function signOut() {
+    await qc.cancelQueries();
+    qc.clear();
+    clearDeviceSelection();
+    await supabase.auth.signOut();
+    navigate({ to: "/auth", replace: true });
+  }
+
+  return (
+    <AppShell title="Settings">
+      <Card>
+        <h2 className="mb-2 font-bold text-primary">Device information</h2>
+        {rows.length ? rows.map(([k, v]) => (
+          <div key={k} className="flex justify-between border-b py-2 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className="font-semibold">{v}</span></div>
+        )) : <p className="text-sm text-muted-foreground">No device connected.</p>}
+      </Card>
+      <div className="mt-4 space-y-3">
+        <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
+        <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>
+        {isDemo && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Leave demo mode</Button>}
+        <Button variant="ghost" className="w-full" onClick={signOut}>Sign out</Button>
+      </div>
+    </AppShell>
+  );
+}

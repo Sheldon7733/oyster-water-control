@@ -1,0 +1,86 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { toast } from "sonner";
+import { Play, Square, Sparkles } from "lucide-react";
+import { AppShell, Card } from "@/components/oyster/AppShell";
+import { AlarmRow, StateBadge } from "@/components/oyster/bits";
+import { Button } from "@/components/ui/button";
+import { useDevice } from "@/lib/device/context";
+import { effectiveStatus, formatRuntime } from "@/lib/device/commands";
+import type { CommandKind } from "@/lib/device/types";
+
+export const Route = createFileRoute("/_authenticated/home")({
+  head: () => ({ meta: [{ title: "Home — OYSTER" }, { name: "description", content: "OYSTER unit status and controls." }] }),
+  component: Home,
+});
+
+function Home() {
+  const { ready, service, snapshot, error, isDemo, refresh } = useDevice();
+  const [busy, setBusy] = useState<CommandKind | null>(null);
+
+  if (!ready) return <AppShell><p className="text-muted-foreground">Loading…</p></AppShell>;
+  if (!service)
+    return (
+      <AppShell title="Welcome">
+        <Card>
+          <p className="text-muted-foreground">No OYSTER unit is connected to your account yet.</p>
+          <Button asChild size="lg" className="mt-4 w-full"><Link to="/connect">Connect a device</Link></Button>
+        </Card>
+      </AppShell>
+    );
+
+  async function send(c: CommandKind) {
+    if (!service) return;
+    setBusy(c);
+    try {
+      await service.send(c);
+      toast.success(isDemo ? `${c} sent to the simulated unit` : `${c} queued — waiting for the unit to confirm`);
+      await refresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Command failed");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const s = snapshot;
+  const online = s?.connection === "online";
+  const last = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+
+  return (
+    <AppShell>
+      {error && <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+      <Card className="text-center">
+        <p className="text-sm text-muted-foreground">{s?.name ?? "Loading…"}</p>
+        <div className="my-4">{s && <StateBadge state={s.state} />}</div>
+        <p className="font-display text-4xl font-bold text-primary">{formatRuntime(s?.runtimeSeconds ?? 0)}</p>
+        <p className="text-xs text-muted-foreground">Runtime</p>
+        <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>
+          {s?.connection === "online" ? (isDemo ? "Simulated connection" : "Device online") : s?.connection === "offline" ? "Device offline" : "Device has not reported yet"}
+        </p>
+      </Card>
+
+      <div className="mt-4 grid grid-cols-3 gap-3">
+        <Button size="lg" onClick={() => send("START")} disabled={!online || !!busy}><Play />Start</Button>
+        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={!!busy && busy !== "STOP"}><Square />Stop</Button>
+        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!online || !!busy}><Sparkles />Clean</Button>
+      </div>
+      {last && (
+        <p className="mt-2 text-center text-xs text-muted-foreground">
+          Last command: {last.command} — {effectiveStatus(last)}
+        </p>
+      )}
+      <p className="mt-1 text-center text-[11px] text-muted-foreground">
+        The unit's own emergency stop and local controls always take priority.
+      </p>
+
+      <Card className="mt-4">
+        <div className="flex items-center justify-between">
+          <h2 className="font-bold text-primary">Recent alarms</h2>
+          <Link to="/alerts" className="text-sm font-semibold text-primary">See all</Link>
+        </div>
+        {s && s.alarms.length ? s.alarms.slice(0, 2).map((a) => <AlarmRow key={a.id} alarm={a} />) : <p className="py-3 text-sm text-muted-foreground">No alarms.</p>}
+      </Card>
+    </AppShell>
+  );
+}
