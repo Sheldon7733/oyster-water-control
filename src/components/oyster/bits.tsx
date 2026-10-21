@@ -43,7 +43,3 @@ export function AlarmRow({ alarm }: { alarm: Alarm }) {
     </div>
   );
 }
-
-export function NoDevice() {
-  return null;
-}

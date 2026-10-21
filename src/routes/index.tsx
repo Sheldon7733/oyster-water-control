@@ -1,24 +1,47 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Logo } from "@/components/oyster/Logo";
+import { supabase } from "@/integrations/supabase/client";
 
-// No head() here: the home route inherits title/description/og/twitter from
-// __root.tsx, and ships no og:image so serve-time hosting can inject the
-// project's social preview (explicit og:image or latest screenshot).
 export const Route = createFileRoute("/")({
-  component: Index,
+  head: () => ({
+    meta: [
+      { title: "OYSTER — Greywater Recycling Controller" },
+      { name: "description", content: "Sign in to monitor and control your OYSTER greywater recycling unit." },
+      { property: "og:title", content: "OYSTER — Greywater Recycling Controller" },
+      { property: "og:description", content: "Monitor and control your OYSTER greywater recycling unit from your phone." },
+    ],
+  }),
+  component: Welcome,
 });
 
-// IMPORTANT: Replace this placeholder. See ./README.md for routing conventions.
-function Index() {
+function Welcome() {
+  const navigate = useNavigate();
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session) navigate({ to: "/home", replace: true });
+    });
+  }, [navigate]);
+
   return (
-    <div
-      className="flex min-h-screen items-center justify-center"
-      style={{ backgroundColor: "#fcfbf8" }}
-    >
-      <img
-        data-lovable-blank-page-placeholder="REMOVE_THIS"
-        src="https://cdn.gpteng.co/blank-app-v1.svg"
-        alt="Your app will live here!"
-      />
+    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-between px-6 py-12">
+      <div className="mt-16 flex flex-col items-center text-center">
+        <Logo size="lg" />
+        <p className="mt-8 max-w-xs text-muted-foreground">
+          Recycle household greywater safely. Check your unit, start and stop cycles, and see alerts.
+        </p>
+      </div>
+      <div className="space-y-3">
+        <Button asChild size="lg" className="w-full">
+          <Link to="/auth">Sign in</Link>
+        </Button>
+        <Button asChild size="lg" variant="outline" className="w-full">
+          <Link to="/auth" search={{ mode: "signup" }}>
+            Create account
+          </Link>
+        </Button>
+      </div>
     </div>
   );
 }
