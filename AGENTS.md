@@ -8,3 +8,9 @@
 > Commits you push to the connected branch sync back to Lovable and show up in
 > the editor, so keep the branch in a working state.
 <!-- LOVABLE:END -->
+
+## Architecture rules
+
+- Device screens talk only to the `DeviceService` interface (`src/lib/device/types.ts`); three implementations exist: demo (simulated), cloud (database telemetry), and ble (direct Web Bluetooth link to the ESP32). Never let a route read BLE or the database directly — extend the interface instead, so all three paths stay interchangeable.
+- The BLE path (`src/lib/device/bleService.ts`) is the live source of truth while connected: "online" means a BLE link is up AND a status notification arrived within the last 6 s. Never derive online state from cloud telemetry for BLE-selected devices, and never fake status.
+- BLE pairing requires a user gesture (browser rule), so connection is always triggered by a button tap via `connectBle()` in the device context, never automatically on page load.

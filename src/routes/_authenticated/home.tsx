@@ -1,7 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Play, Square, Sparkles } from "lucide-react";
+import { Play, Square, Sparkles, Bluetooth } from "lucide-react";
 import { AppShell, Card } from "@/components/oyster/AppShell";
 import { AlarmRow, StateBadge } from "@/components/oyster/bits";
 import { Button } from "@/components/ui/button";
@@ -15,8 +15,10 @@ export const Route = createFileRoute("/_authenticated/home")({
 });
 
 function Home() {
-  const { ready, service, snapshot, error, isDemo, refresh } = useDevice();
+  const { ready, service, snapshot, error, isDemo, refresh, connectBle } = useDevice();
   const [busy, setBusy] = useState<CommandKind | null>(null);
+  const [connecting, setConnecting] = useState(false);
+  const isBle = service?.kind === "ble";
 
   if (!ready) return <AppShell><p className="text-muted-foreground">Loading…</p></AppShell>;
   if (!service)
@@ -34,7 +36,7 @@ function Home() {
     setBusy(c);
     try {
       await service.send(c);
-      toast.success(isDemo ? `${c} sent to the simulated unit` : `${c} queued — waiting for the unit to confirm`);
+      toast.success(isDemo ? `${c} sent to the simulated unit` : isBle ? `${c} sent over Bluetooth` : `${c} queued — waiting for the unit to confirm`);
       await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Command failed");
@@ -43,26 +45,57 @@ function Home() {
     }
   }
 
+  async function connect() {
+    setConnecting(true);
+    try {
+      await connectBle();
+      toast.success("Connected to the unit over Bluetooth");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not connect");
+    } finally {
+      setConnecting(false);
+    }
+  }
+
   const s = snapshot;
   const online = s?.connection === "online";
   const last = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 
+  const connectionText = online
+    ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Device online"
+    : s?.connection === "offline"
+      ? isBle ? "Bluetooth disconnected" : "Device offline"
+      : isBle ? "Connected — waiting for the unit's first status" : "Device has not reported yet";
+
   return (
     <AppShell>
       {error && <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
+
+      {isBle && !online && (
+        <Card className="mb-4">
+          <p className="text-sm font-semibold text-primary">
+            {s?.connection === "never_reported" ? "Waiting for the unit to report…" : "Not connected to the unit"}
+          </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Stand near the unit with Bluetooth on. Live status and controls work only while connected.
+          </p>
+          <Button size="lg" className="mt-3 w-full" onClick={connect} disabled={connecting}>
+            <Bluetooth />{connecting ? "Connecting…" : "Connect over Bluetooth"}
+          </Button>
+        </Card>
+      )}
+
       <Card className="text-center">
         <p className="text-sm text-muted-foreground">{s?.name ?? "Loading…"}</p>
         <div className="my-4">{s && <StateBadge state={s.state} />}</div>
         <p className="font-display text-4xl font-bold text-primary">{formatRuntime(s?.runtimeSeconds ?? 0)}</p>
         <p className="text-xs text-muted-foreground">Runtime</p>
-        <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>
-          {s?.connection === "online" ? (isDemo ? "Simulated connection" : "Device online") : s?.connection === "offline" ? "Device offline" : "Device has not reported yet"}
-        </p>
+        <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>{connectionText}</p>
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
         <Button size="lg" onClick={() => send("START")} disabled={!online || !!busy}><Play />Start</Button>
-        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={!!busy && busy !== "STOP"}><Square />Stop</Button>
+        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(isBle && !online) || (!!busy && busy !== "STOP")}><Square />Stop</Button>
         <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!online || !!busy}><Sparkles />Clean</Button>
       </div>
       {last && (

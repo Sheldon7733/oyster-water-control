@@ -19,7 +19,7 @@ describe("command rules", () => {
 
   it("STOP does not touch already acknowledged commands", () => {
     const q = applyStopPriority([cmd("START", "acknowledged")], cmd("STOP"));
-    expect(q[0].status).toBe("acknowledged");
+    expect(q[0]!.status).toBe("acknowledged");
   });
 
   it("stale pending commands count as expired", () => {

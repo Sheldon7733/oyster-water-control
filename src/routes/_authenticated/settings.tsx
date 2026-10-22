@@ -11,7 +11,7 @@ export const Route = createFileRoute("/_authenticated/settings")({
 });
 
 function Settings() {
-  const { snapshot, isDemo, select } = useDevice();
+  const { snapshot, isDemo, select, selection } = useDevice();
   const navigate = useNavigate();
   const qc = useQueryClient();
   const rows: [string, string][] = snapshot
@@ -38,6 +38,7 @@ function Settings() {
         <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
         <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>
         {isDemo && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Leave demo mode</Button>}
+        {selection.mode === "ble" && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Forget this unit</Button>}
         <Button variant="ghost" className="w-full" onClick={signOut}>Sign out</Button>
       </div>
     </AppShell>

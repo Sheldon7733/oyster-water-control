@@ -63,7 +63,11 @@ export interface DeviceSnapshot {
 }
 
 export interface DeviceService {
-  kind: "demo" | "cloud";
+  kind: "demo" | "cloud" | "ble";
   load(): Promise<DeviceSnapshot>;
   send(command: CommandKind, payload?: DeviceCommand["payload"]): Promise<DeviceCommand>;
+  /** BLE only: open the Bluetooth link. Must be triggered by a user tap. */
+  connect?(): Promise<void>;
+  /** BLE only: called when live status arrives or the link drops. Returns an unsubscribe. */
+  onUpdate?(cb: () => void): () => void;
 }

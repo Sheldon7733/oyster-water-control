@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { createCloudService } from "./cloud";
+import { createBleService } from "./bleService";
 import { demoService, resetDemo } from "./demo";
 import type { DeviceService, DeviceSnapshot } from "./types";
 
-type Selection = { mode: "none" } | { mode: "demo" } | { mode: "cloud"; id: string };
+type Selection = { mode: "none" } | { mode: "demo" } | { mode: "cloud"; id: string } | { mode: "ble" };
 const KEY = "oyster.selection";
 
 interface Ctx {
@@ -16,9 +17,14 @@ interface Ctx {
   isDemo: boolean;
   select(s: Selection): void;
   refresh(): Promise<void>;
+  /** BLE mode: open the Bluetooth link (call from a user tap). */
+  connectBle(): Promise<void>;
 }
 
 const DeviceCtx = createContext<Ctx | null>(null);
+
+// One BLE service per app session so the link survives route changes.
+const bleService = createBleService();
 
 export function DeviceProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
@@ -48,6 +54,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   const service = useMemo<DeviceService | null>(() => {
     if (selection.mode === "demo") return demoService;
     if (selection.mode === "cloud") return createCloudService(selection.id);
+    if (selection.mode === "ble") return bleService;
     return null;
   }, [selection]);
 
@@ -68,8 +75,13 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     setSnapshot(null);
     void refresh();
     if (!service) return;
-    const t = setInterval(refresh, service.kind === "demo" ? 1000 : 3000);
-    return () => clearInterval(t);
+    // BLE pushes status notifications; poll only to age out stale status/runtime.
+    const off = service.onUpdate?.(() => void refresh());
+    const t = setInterval(refresh, service.kind === "demo" ? 1000 : service.kind === "ble" ? 2000 : 3000);
+    return () => {
+      off?.();
+      clearInterval(t);
+    };
   }, [service, refresh]);
 
   const select = useCallback((s: Selection) => {
@@ -78,9 +90,14 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     setSelection(s);
   }, []);
 
+  const connectBle = useCallback(async () => {
+    await bleService.connect();
+    await refresh();
+  }, [refresh]);
+
   return (
     <DeviceCtx.Provider
-      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh }}
+      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh, connectBle }}
     >
       {children}
     </DeviceCtx.Provider>
