@@ -78,6 +78,20 @@ function Connect() {
         {err && <p className="mt-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
       </Card>
       <Card className="mt-4">
+        <h2 className="font-bold text-primary">Control without Wi-Fi</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Talk directly to the unit over Bluetooth: live status, runtime, alarms and Start/Stop/Clean. Works only while you're near the unit.
+        </p>
+        <Button
+          variant="outline"
+          className="mt-3 w-full"
+          disabled={!support.ok}
+          onClick={() => { select({ mode: "ble" }); navigate({ to: "/home" }); }}
+        >
+          Use direct Bluetooth control
+        </Button>
+      </Card>
+      <Card className="mt-4">
         <h2 className="font-bold text-primary">No device to hand?</h2>
         <p className="mt-1 text-sm text-muted-foreground">Try the app with a simulated unit. Nothing real is controlled.</p>
         <Button variant="outline" className="mt-3 w-full" onClick={() => { select({ mode: "demo" }); navigate({ to: "/home" }); }}>Use demo unit</Button>
