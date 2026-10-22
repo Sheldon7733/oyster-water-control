@@ -168,14 +168,14 @@ export async function connectOyster(): Promise<BleLink> {
   });
 
   let status: BleStatus | null = null;
-  let statusCb: ((s: BleStatus) => void) | null = null;
-  let disconnectCb: (() => void) | null = null;
+  const statusCbs: ((s: BleStatus) => void)[] = [];
+  const disconnectCbs: (() => void)[] = [];
 
   statusChar.addEventListener("characteristicvaluechanged", (ev: any) => {
     const s = parseStatus(dec.decode(ev.target.value));
     if (s) {
       status = s;
-      statusCb?.(s);
+      statusCbs.forEach((cb) => cb(s));
     }
   });
   await statusChar.startNotifications();
@@ -185,13 +185,13 @@ export async function connectOyster(): Promise<BleLink> {
     const s = parseStatus(dec.decode(raw));
     if (s) {
       status = s;
-      statusCb?.(s);
+      statusCbs.forEach((cb) => cb(s));
     }
   } catch {
     /* read not supported — notifications will deliver status */
   }
 
-  device.addEventListener("gattserverdisconnected", () => disconnectCb?.());
+  device.addEventListener("gattserverdisconnected", () => disconnectCbs.forEach((cb) => cb()));
 
   return {
     info,
@@ -202,11 +202,11 @@ export async function connectOyster(): Promise<BleLink> {
       return status;
     },
     onStatus(cb) {
-      statusCb = cb;
+      statusCbs.push(cb);
       if (status) cb(status);
     },
     onDisconnect(cb) {
-      disconnectCb = cb;
+      disconnectCbs.push(cb);
     },
     async sendCommand(cmd) {
       if (!device.gatt?.connected) throw new Error("Bluetooth is disconnected from the unit.");

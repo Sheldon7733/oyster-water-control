@@ -42,7 +42,7 @@ function alarmsFromStatus(s: BleStatus): Alarm[] {
     {
       id: "polymer_low",
       code: "LOW_POLYMER",
-      severity: "warning",
+      severity: "warning" as const,
       message: "Polymer level is low. Refill the dosing tank.",
       active: s.polymerLow,
       raisedAt: at,
@@ -51,7 +51,7 @@ function alarmsFromStatus(s: BleStatus): Alarm[] {
     {
       id: "settling_tank_high",
       code: "SETTLING_TANK_HIGH_HIGH",
-      severity: "critical",
+      severity: "critical" as const,
       message: "Settling tank level is high-high. Check drainage.",
       active: s.settlingTankHigh,
       raisedAt: at,

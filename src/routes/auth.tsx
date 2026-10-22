@@ -69,7 +69,10 @@ function AuthPage() {
 
   async function google() {
     const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
-    if (res.error) return toast.error(res.error.message ?? "Google sign-in failed");
+    if (res.error) {
+      toast.error(res.error.message ?? "Google sign-in failed");
+      return;
+    }
     if (res.redirected) return;
     navigate({ to: "/home" });
   }
@@ -98,7 +101,7 @@ function AuthPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="email">Email</Label>
                 <Input id="email" type="email" autoComplete="email" className="h-11" value={email} onChange={(e) => setEmail(e.target.value)} />
-                {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
+                {errors["email"] && <p className="text-xs text-destructive">{errors["email"]}</p>}
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
@@ -110,7 +113,7 @@ function AuthPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                 />
-                {errors.password && <p className="text-xs text-destructive">{errors.password}</p>}
+                {errors["password"] && <p className="text-xs text-destructive">{errors["password"]}</p>}
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={busy}>
                 {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
