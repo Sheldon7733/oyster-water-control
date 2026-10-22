@@ -8,7 +8,7 @@ import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState, 
 /** Firmware emits status ~every 2 s; older than this counts as stale. */
 const STATUS_STALE_MS = 6_000;
 
-const STATE_MAP: Record<string, DeviceState> = {
+export const STATE_MAP: Record<string, DeviceState> = {
   STOPPED: "READY",
   STOPPING_DOSING: "READY",
   STOPPING_EO: "READY",
@@ -26,7 +26,7 @@ const STATE_MAP: Record<string, DeviceState> = {
 };
 
 /** SET_OUTPUT payloads map to the firmware's plain technician command strings. */
-const OUTPUT_COMMANDS: Record<OutputKey, { on: string; off: string }> = {
+export const OUTPUT_COMMANDS: Record<OutputKey, { on: string; off: string }> = {
   ec_pump: { on: "EC_PUMP_ON", off: "EC_PUMP_OFF" },
   ec_smps: { on: "EC_SMPS_ON", off: "EC_SMPS_OFF" },
   polymer_pump: { on: "DOSING_ON", off: "DOSING_OFF" },
