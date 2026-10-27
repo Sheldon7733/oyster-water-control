@@ -64,8 +64,8 @@ function Home() {
   const connectionText = online
     ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Device online"
     : s?.connection === "offline"
-      ? isBle ? "Bluetooth disconnected" : "Device offline"
-      : isBle ? "Connected — waiting for the unit's first status" : "Device has not reported yet";
+      ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
+      : isBle ? "Bluetooth connected — waiting for live status" : "No cloud telemetry received — use Bluetooth for this firmware";
 
   return (
     <AppShell>
@@ -74,22 +74,24 @@ function Home() {
       {isBle && !online && (
         <Card className="mb-4">
           <p className="text-sm font-semibold text-primary">
-            {s?.connection === "never_reported" ? "Waiting for the unit to report…" : "Not connected to the unit"}
+            {s?.bleConnected ? "Bluetooth connected — waiting for fresh status…" : "Not connected to the unit"}
           </p>
           <p className="mt-1 text-sm text-muted-foreground">
             Stand near the unit with Bluetooth on. Live status and controls work only while connected.
           </p>
-          <Button size="lg" className="mt-3 w-full" onClick={connect} disabled={connecting}>
+          <Button size="lg" className="mt-3 w-full" onClick={connect} disabled={connecting || s?.bleConnected}>
             <Bluetooth />{connecting ? "Connecting…" : "Connect over Bluetooth"}
           </Button>
         </Card>
       )}
 
+      {isBle && s?.statusIssue && <p className="mb-3 text-sm text-destructive">{s.statusIssue}</p>}
       <Card className="text-center">
         <p className="text-sm text-muted-foreground">{s?.name ?? "Loading…"}</p>
         <div className="my-4">{s && <StateBadge state={s.state} />}</div>
         <p className="font-display text-4xl font-bold text-primary">{formatRuntime(s?.runtimeSeconds ?? 0)}</p>
-        <p className="text-xs text-muted-foreground">Runtime</p>
+        <p className="text-xs text-muted-foreground">{online ? "Runtime" : "Last reported runtime"}</p>
+        {s?.rawState && <p className="mt-1 text-xs text-muted-foreground">{s.rawState.replaceAll("_", " ")}</p>}
         <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>{connectionText}</p>
       </Card>
 

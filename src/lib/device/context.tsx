@@ -19,6 +19,7 @@ interface Ctx {
   refresh(): Promise<void>;
   /** BLE mode: open the Bluetooth link (call from a user tap). */
   connectBle(): Promise<void>;
+  provisionWifi(ssid: string, password: string, onStep: (message: string) => void): Promise<void>;
 }
 
 const DeviceCtx = createContext<Ctx | null>(null);
@@ -91,13 +92,21 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const connectBle = useCallback(async () => {
+    // Select live BLE before pairing, but pair only from this user gesture.
+    localStorage.setItem(KEY, JSON.stringify({ mode: "ble" }));
+    setSelection({ mode: "ble" });
     await bleService.connect();
     await refresh();
   }, [refresh]);
 
+  const provisionWifi = useCallback(async (ssid: string, password: string, onStep: (message: string) => void) => {
+    await bleService.provisionWifi?.(ssid, password, onStep);
+    setSnapshot(await bleService.load());
+  }, []);
+
   return (
     <DeviceCtx.Provider
-      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh, connectBle }}
+      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh, connectBle, provisionWifi }}
     >
       {children}
     </DeviceCtx.Provider>
