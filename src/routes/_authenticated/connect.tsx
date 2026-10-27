@@ -72,9 +72,9 @@ function Connect() {
         {err && <p className="mt-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
       </Card>
       <Card className="mt-4">
-        <h2 className="font-bold text-primary">Control without Wi-Fi</h2>
+        <h2 className="font-bold text-primary">Direct Bluetooth control</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Talk directly to the unit over Bluetooth: live status, runtime, alarms and Start/Stop/Clean. Works only while you're near the unit.
+          Live status, runtime, alarms and Start/Stop/Clean are sent directly over Bluetooth. You must remain within Bluetooth range of the unit.
         </p>
         <Button
           variant="outline"
@@ -84,6 +84,12 @@ function Connect() {
         >
           Use direct Bluetooth control
         </Button>
+      </Card>
+      <Card className="mt-4">
+        <h2 className="font-bold text-primary">Remote Wi-Fi control status</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          This setup sends Wi-Fi credentials to the ESP32; it does not by itself enable remote control over the internet. Remote control requires the ESP32 firmware to securely fetch cloud commands and report acknowledgements. Until that firmware endpoint is installed and tested, use direct Bluetooth control for real hardware.
+        </p>
       </Card>
       <Card className="mt-4">
         <h2 className="font-bold text-primary">No device to hand?</h2>
