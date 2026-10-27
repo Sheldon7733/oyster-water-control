@@ -8,6 +8,8 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/oyster/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { Eye, EyeOff } from "lucide-react";
+import { authErrorMessage } from "@/lib/auth-errors";
 
 export const Route = createFileRoute("/auth")({
   validateSearch: z.object({ mode: z.enum(["signin", "signup"]).optional() }),
@@ -36,6 +38,24 @@ function AuthPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [resendBusy, setResendBusy] = useState(false);
+  const [resendAfter, setResendAfter] = useState(0);
+
+  async function resend() {
+    if (Date.now() < resendAfter) { setNotice("Please wait a minute before requesting another confirmation."); return; }
+    const parsed = schema.shape.email.safeParse(email);
+    if (!parsed.success) { setErrors({ email: "Enter your email to resend confirmation." }); return; }
+    setResendBusy(true); setNotice("");
+    try {
+      const { error } = await supabase.auth.resend({ type: "signup", email: parsed.data, options: { emailRedirectTo: window.location.origin } });
+      if (error) throw error;
+      setResendAfter(Date.now() + 60000);
+      setNotice("If this account needs verification, a new confirmation link is on its way. Check spam too.");
+    } catch (e) { setNotice(authErrorMessage(e)); }
+    finally { setResendBusy(false); }
+  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -45,12 +65,13 @@ function AuthPage() {
       return;
     }
     setErrors({});
+    setNotice("");
     setBusy(true);
     try {
       if (mode === "signup") {
         const { data, error } = await supabase.auth.signUp({
           ...parsed.data,
-          options: { emailRedirectTo: window.location.origin + "/home" },
+          options: { emailRedirectTo: window.location.origin },
         });
         if (error) throw error;
         if (data.session) navigate({ to: "/home" });
@@ -61,7 +82,8 @@ function AuthPage() {
         navigate({ to: "/home" });
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Something went wrong");
+      setNotice(authErrorMessage(err));
+      if (err instanceof Error && /email not confirmed/i.test(err.message)) setSent(true);
     } finally {
       setBusy(false);
     }
@@ -87,6 +109,8 @@ function AuthPage() {
             <p className="text-sm text-muted-foreground">
               We sent a confirmation link to <b>{email}</b>. Open it to finish creating your account.
             </p>
+            <p className="text-xs text-muted-foreground">Verification pending. Check your spam folder too.</p>
+            <Button variant="outline" className="w-full" disabled={resendBusy} onClick={resend}>{resendBusy ? "Sending…" : "Resend confirmation"}</Button>
             <Button variant="outline" className="w-full" onClick={() => { setSent(false); setMode("signin"); }}>
               Back to sign in
             </Button>
@@ -105,32 +129,34 @@ function AuthPage() {
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
-                <Input
+                <div className="relative"><Input
                   id="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   autoComplete={mode === "signin" ? "current-password" : "new-password"}
-                  className="h-11"
+                  className="h-11 pr-12"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                />
+                /><Button type="button" size="icon" variant="ghost" className="absolute right-0 top-0 h-11 w-11" aria-label={showPassword ? "Hide password" : "Show password"} title={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)}>{showPassword ? <EyeOff /> : <Eye />}</Button></div>
                 {errors["password"] && <p className="text-xs text-destructive">{errors["password"]}</p>}
               </div>
               <Button type="submit" size="lg" className="w-full" disabled={busy}>
                 {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
               </Button>
             </form>
+            {mode === "signin" && <Button variant="link" className="mt-2 w-full" disabled={resendBusy} onClick={resend}>Resend confirmation email</Button>}
             <div className="my-4 text-center text-xs text-muted-foreground">or</div>
             <Button variant="outline" className="w-full" onClick={google}>
               Continue with Google
             </Button>
-            <button
+            <Button variant="link"
               className="mt-5 w-full text-center text-sm font-semibold text-primary"
-              onClick={() => setMode(mode === "signin" ? "signup" : "signin")}
+              onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setNotice(""); setErrors({}); }}
             >
               {mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}
-            </button>
+            </Button>
           </>
         )}
+        {notice && <p role="status" className="mt-4 text-sm text-primary">{notice}</p>}
       </div>
     </div>
   );

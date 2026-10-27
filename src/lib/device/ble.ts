@@ -1,217 +1,148 @@
-// Web Bluetooth provisioning and live link for OYSTER ESP32 units.
-// The UUIDs below are the contract the ESP32 firmware implements (see README).
+// ESP32 firmware BLE contract. Wi-Fi setup and live control share one GATT link.
 export const OYSTER_SERVICE_UUID = "6f797374-6572-4000-8000-00000000a001";
-export const INFO_CHAR_UUID = "6f797374-6572-4000-8000-00000000a002"; // read: {"id","fw","name"}
-export const WIFI_CHAR_UUID = "6f797374-6572-4000-8000-00000000a003"; // write: {"ssid","password"}
-export const PROV_STATUS_CHAR_UUID = "6f797374-6572-4000-8000-00000000a004"; // read+notify: provisioning + live status JSON
-export const COMMAND_CHAR_UUID = "6f797374-6572-4000-8000-00000000a005"; // write: plain command strings (START, STOP, …)
-
+export const INFO_CHAR_UUID = "6f797374-6572-4000-8000-00000000a002";
+export const WIFI_CHAR_UUID = "6f797374-6572-4000-8000-00000000a003";
+export const PROV_STATUS_CHAR_UUID = "6f797374-6572-4000-8000-00000000a004";
+export const COMMAND_CHAR_UUID = "6f797374-6572-4000-8000-00000000a005";
 /* eslint-disable @typescript-eslint/no-explicit-any */
-type BtDevice = any;
-
 export function bleSupport(): { ok: true } | { ok: false; reason: string } {
   if (typeof window === "undefined") return { ok: false, reason: "Not available." };
   if (!window.isSecureContext) return { ok: false, reason: "Bluetooth needs a secure (https) page." };
-  if (!(navigator as any).bluetooth)
-    return {
-      ok: false,
-      reason: "This browser can't use Bluetooth. Use Chrome on Android or desktop. iPhone Safari does not support it.",
-    };
+  if (!(navigator as any).bluetooth) return { ok: false, reason: "This browser can't use Bluetooth. Use Chrome on Android or desktop. iPhone Safari does not support it." };
   return { ok: true };
 }
-
-export interface BleSession {
-  device: BtDevice;
-  info: { id: string; fw?: string; name?: string };
-  sendWifi(ssid: string, password: string, onStep: (msg: string) => void): Promise<void>;
-  disconnect(): void;
-}
-
-const enc = new TextEncoder();
-const dec = new TextDecoder();
-
-async function requestOysterDevice(): Promise<BtDevice> {
-  const bt = (navigator as any).bluetooth;
-  try {
-    return await bt.requestDevice({
-      filters: [{ namePrefix: "OYSTER" }, { services: [OYSTER_SERVICE_UUID] }],
-      optionalServices: [OYSTER_SERVICE_UUID],
-    });
-  } catch (e: any) {
-    if (e?.name === "NotFoundError") throw new Error("No device was selected.");
-    if (e?.name === "SecurityError")
-      throw new Error("Bluetooth is blocked here. Open the app in its own browser tab and try again.");
-    throw new Error(e?.message ?? "Bluetooth scan failed.");
-  }
-}
-
-async function connectGatt(device: BtDevice) {
-  const server = await device.gatt.connect();
-  const service = await server.getPrimaryService(OYSTER_SERVICE_UUID).catch(() => {
-    throw new Error("This device doesn't look like an OYSTER controller.");
-  });
-  return service;
-}
-
-// Firmware info JSON may use id/device_id, fw/firmware, name/device_name.
-function parseInfo(raw: string): { id: string; fw?: string; name?: string } {
-  try {
-    const j = JSON.parse(raw);
-    const id = j.id ?? j.device_id;
-    if (!id) throw new Error();
-    return { id: String(id), fw: j.fw ?? j.firmware ?? undefined, name: j.name ?? j.device_name ?? undefined };
-  } catch {
-    throw new Error("Device sent unreadable information.");
-  }
-}
-
-async function readInfo(service: any) {
-  const infoRaw = await (await service.getCharacteristic(INFO_CHAR_UUID)).readValue();
-  return parseInfo(dec.decode(infoRaw));
-}
-
-export async function pairOyster(): Promise<BleSession> {
-  const device = await requestOysterDevice();
-  const service = await connectGatt(device);
-  const info = await readInfo(service);
-
-  return {
-    device,
-    info,
-    disconnect: () => device.gatt?.connected && device.gatt.disconnect(),
-    async sendWifi(ssid, password, onStep) {
-      const statusChar = await service.getCharacteristic(PROV_STATUS_CHAR_UUID);
-      const wifiChar = await service.getCharacteristic(WIFI_CHAR_UUID);
-      const result = new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("Device didn't confirm Wi-Fi within 45 seconds.")), 45_000);
-        statusChar.addEventListener("characteristicvaluechanged", (ev: any) => {
-          try {
-            const msg = JSON.parse(dec.decode(ev.target.value));
-            if (msg.wifi === "connecting") onStep("Device is joining Wi-Fi…");
-            if (msg.wifi === "connected") {
-              clearTimeout(timer);
-              resolve();
-            }
-            if (msg.wifi === "failed") {
-              clearTimeout(timer);
-              reject(new Error(msg.error ?? "Device could not join that Wi-Fi network."));
-            }
-          } catch {
-            /* ignore malformed notification */
-          }
-        });
-      });
-      await statusChar.startNotifications();
-      onStep("Sending Wi-Fi details to device…");
-      await wifiChar.writeValue(enc.encode(JSON.stringify({ ssid, password })));
-      await result;
-    },
-  };
-}
-
-// ---- Live link: status notifications + command writes ----
-
-/** Live status JSON the firmware emits on the status characteristic (~every 2 s). */
 export interface BleStatus {
   deviceId: string | null;
-  wifiConnected: boolean;
+  wifiConnected: boolean | null;
   ip: string | null;
-  /** Raw firmware state string, e.g. RUNNING, CLEAN_PUMP_RUNNING, STOPPED. */
   state: string;
   runtimeSeconds: number;
   polymerLow: boolean;
   settlingTankHigh: boolean;
-  serviceMode: boolean;
+  serviceMode: boolean | null;
   receivedAt: number;
 }
-
+export function parseStatus(raw: string): BleStatus | null {
+  try {
+    const j = JSON.parse(raw.replace(/\0/g, "").trim());
+    if (typeof j.state !== "string" || !j.state.trim()) return null;
+    const runtime = Number(j.runtime_seconds);
+    if (!Number.isFinite(runtime) || runtime < 0) return null;
+    return { deviceId: j.device_id ?? j.id ?? null, wifiConnected: typeof j.wifi_connected === "boolean" ? j.wifi_connected : null,
+      ip: typeof j.ip === "string" ? j.ip : null, state: j.state.trim().toUpperCase(), runtimeSeconds: runtime,
+      polymerLow: j.polymer_low === true, settlingTankHigh: j.settling_tank_high === true,
+      serviceMode: typeof j.service_mode === "boolean" ? j.service_mode : null, receivedAt: Date.now() };
+  } catch { return null; }
+}
+// Handles complete JSON and JSON fragmented across notification values, including NUL/newline endings.
+export function createJsonReceiver(accept: (raw: string) => void) {
+  let buffer = "";
+  return (chunk: string) => {
+    const cleaned = chunk.replace(/\0/g, "");
+    if (cleaned.trimStart().startsWith("{") && buffer) buffer = "";
+    buffer += cleaned;
+    if (buffer.length > 16384) { buffer = ""; return; }
+    try { JSON.parse(buffer.trim()); } catch { return; }
+    const complete = buffer.trim(); buffer = ""; accept(complete);
+  };
+}
 export interface BleLink {
   info: { id: string; fw?: string; name?: string };
   readonly connected: boolean;
-  /** Latest status received, if any. */
   readonly lastStatus: BleStatus | null;
+  readonly statusIssue: string | null;
   onStatus(cb: (s: BleStatus) => void): void;
   onDisconnect(cb: () => void): void;
-  /** Write a plain command string (START, STOP, CLEAN, EC_PUMP_ON, …) to the command characteristic. */
+  sendWifi(ssid: string, password: string, onStep: (msg: string) => void): Promise<void>;
   sendCommand(cmd: string): Promise<void>;
   disconnect(): void;
 }
-
-function parseStatus(raw: string): BleStatus | null {
-  try {
-    const j = JSON.parse(raw);
-    if (typeof j.state !== "string") return null; // provisioning messages etc.
-    return {
-      deviceId: j.device_id ?? j.id ?? null,
-      wifiConnected: !!j.wifi_connected,
-      ip: j.ip ?? null,
-      state: j.state,
-      runtimeSeconds: Number(j.runtime_seconds) || 0,
-      polymerLow: !!j.polymer_low,
-      settlingTankHigh: !!j.settling_tank_high,
-      serviceMode: !!j.service_mode,
-      receivedAt: Date.now(),
-    };
-  } catch {
-    return null;
-  }
-}
-
-/** Pair with an OYSTER unit and open a live link (status notifications + command writes). Must be called from a user tap. */
 export async function connectOyster(): Promise<BleLink> {
-  const device = await requestOysterDevice();
-  const service = await connectGatt(device);
-  const info = await readInfo(service);
-  const statusChar = await service.getCharacteristic(PROV_STATUS_CHAR_UUID);
-  const commandChar = await service.getCharacteristic(COMMAND_CHAR_UUID).catch(() => {
-    throw new Error("This unit has no command channel — check its firmware version.");
-  });
-
-  let status: BleStatus | null = null;
-  const statusCbs: ((s: BleStatus) => void)[] = [];
-  const disconnectCbs: (() => void)[] = [];
-
-  statusChar.addEventListener("characteristicvaluechanged", (ev: any) => {
-    const s = parseStatus(dec.decode(ev.target.value));
-    if (s) {
-      status = s;
-      statusCbs.forEach((cb) => cb(s));
-    }
-  });
-  await statusChar.startNotifications();
-  // Some firmwares also expose the current status as a one-off read.
+  const support = bleSupport();
+  if (!support.ok) throw new Error(support.reason);
+  let device: any;
   try {
-    const raw = await statusChar.readValue();
-    const s = parseStatus(dec.decode(raw));
-    if (s) {
-      status = s;
-      statusCbs.forEach((cb) => cb(s));
-    }
-  } catch {
-    /* read not supported — notifications will deliver status */
+    device = await (navigator as any).bluetooth.requestDevice({ filters: [{ namePrefix: "OYSTER" }, { services: [OYSTER_SERVICE_UUID] }], optionalServices: [OYSTER_SERVICE_UUID] });
+  } catch (e: any) {
+    if (e?.name === "NotFoundError") throw new Error("No device was selected.");
+    if (e?.name === "SecurityError") throw new Error("Bluetooth is blocked here. Open the app in its own browser tab and try again.");
+    throw new Error(e?.message ?? "Bluetooth scan failed.");
   }
-
-  device.addEventListener("gattserverdisconnected", () => disconnectCbs.forEach((cb) => cb()));
-
-  return {
-    info,
-    get connected() {
-      return !!device.gatt?.connected;
-    },
-    get lastStatus() {
-      return status;
-    },
-    onStatus(cb) {
-      statusCbs.push(cb);
-      if (status) cb(status);
-    },
-    onDisconnect(cb) {
-      disconnectCbs.push(cb);
-    },
-    async sendCommand(cmd) {
-      if (!device.gatt?.connected) throw new Error("Bluetooth is disconnected from the unit.");
-      await commandChar.writeValue(enc.encode(cmd));
-    },
-    disconnect: () => device.gatt?.connected && device.gatt.disconnect(),
-  };
+  try {
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(OYSTER_SERVICE_UUID);
+    const enc = new TextEncoder();
+    const dec = new TextDecoder();
+    const infoChar = await service.getCharacteristic(INFO_CHAR_UUID);
+    let info: { id: string; fw?: string; name?: string };
+    try {
+      const j = JSON.parse(dec.decode(await infoChar.readValue()).replace(/\0/g, "").trim());
+      if (!(j.id ?? j.device_id)) throw new Error();
+      info = { id: String(j.id ?? j.device_id), fw: j.fw ?? j.firmware, name: j.name ?? j.device_name };
+    } catch { throw new Error("Device sent unreadable information."); }
+    const statusChar = await service.getCharacteristic(PROV_STATUS_CHAR_UUID);
+    const commandChar = await service.getCharacteristic(COMMAND_CHAR_UUID);
+    let status: BleStatus | null = null;
+    let issue: string | null = null;
+    const statusCbs: ((s: BleStatus) => void)[] = [];
+    const disconnectCbs: (() => void)[] = [];
+    const messageCbs = new Set<(j: any) => void>();
+    const receive = createJsonReceiver((raw) => {
+      const j = JSON.parse(raw);
+      messageCbs.forEach(cb => cb(j));
+      const parsed = parseStatus(raw);
+      if (parsed) { status = parsed; issue = null; statusCbs.forEach(cb => cb(parsed)); }
+      else if (j.state !== undefined) issue = "Unit status is unreadable. Check state and runtime_seconds in firmware.";
+    });
+    const onValue = (ev: any) => receive(dec.decode(ev.target.value));
+    statusChar.addEventListener("characteristicvaluechanged", onValue);
+    device.addEventListener("gattserverdisconnected", () => {
+      statusChar.removeEventListener("characteristicvaluechanged", onValue);
+      disconnectCbs.forEach(cb => cb());
+    });
+    // Listener is installed BEFORE enabling CCCD notifications.
+    await statusChar.startNotifications();
+    try { receive(dec.decode(await statusChar.readValue())); } catch { /* notify remains active */ }
+    return {
+      info,
+      get connected() { return !!device.gatt?.connected; },
+      get lastStatus() { return status; },
+      get statusIssue() { return issue; },
+      onStatus(cb) { statusCbs.push(cb); if (status) cb(status); },
+      onDisconnect(cb) { disconnectCbs.push(cb); },
+      async sendCommand(cmd) {
+        if (!device.gatt?.connected) throw new Error("Bluetooth is disconnected from the unit.");
+        await commandChar.writeValue(enc.encode(cmd));
+      },
+      async sendWifi(ssid, password, onStep) {
+        if (!device.gatt?.connected) throw new Error("Bluetooth is disconnected from the unit.");
+        const wifiChar = await service.getCharacteristic(WIFI_CHAR_UUID);
+        // Require a fresh post-write confirmation, not a previously cached Wi-Fi state.
+        let callback: ((j: any) => void) | undefined;
+        let disconnected: (() => void) | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const result = new Promise<void>((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error("Device didn't confirm Wi-Fi within 45 seconds.")), 45000);
+          callback = (j) => {
+            if (j.wifi === "connecting") onStep("Device is joining Wi-Fi…");
+            if (j.wifi === "connected" || j.wifi_connected === true) resolve();
+            if (j.wifi === "failed") reject(new Error(j.error ?? "Device could not join that Wi-Fi network."));
+          };
+          disconnected = () => reject(new Error("Bluetooth disconnected during Wi-Fi setup."));
+          messageCbs.add(callback);
+          device.addEventListener("gattserverdisconnected", disconnected);
+        });
+        try {
+          onStep("Sending Wi-Fi details to device…");
+          // Always await rejection as well, even if the write fails first.
+          await Promise.all([wifiChar.writeValue(enc.encode(JSON.stringify({ ssid, password }))), result]);
+        } finally {
+          clearTimeout(timer);
+          if (callback) messageCbs.delete(callback);
+          if (disconnected) device.removeEventListener("gattserverdisconnected", disconnected);
+        }
+      },
+      disconnect() { if (device.gatt?.connected) device.gatt.disconnect(); },
+    };
+  } catch (e) { if (device.gatt?.connected) device.gatt.disconnect(); throw e; }
 }

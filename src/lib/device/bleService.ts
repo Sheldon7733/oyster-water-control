@@ -6,9 +6,12 @@ import { connectOyster, type BleLink, type BleStatus } from "./ble";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState, OutputKey } from "./types";
 
 /** Firmware emits status ~every 2 s; older than this counts as stale. */
-const STATUS_STALE_MS = 6_000;
+export const STATUS_STALE_MS = 6_000;
 
 export const STATE_MAP: Record<string, DeviceState> = {
+  READY: "READY",
+  FAULT: "FAULT",
+  OFFLINE: "OFFLINE",
   STOPPED: "READY",
   STOPPING_DOSING: "READY",
   STOPPING_EO: "READY",
@@ -60,7 +63,7 @@ function alarmsFromStatus(s: BleStatus): Alarm[] {
   ].filter((a) => a.active);
 }
 
-export function createBleService(): DeviceService & { connect(): Promise<void>; isConnected(): boolean } {
+export function createBleService(connector: () => Promise<BleLink> = connectOyster): DeviceService & { connect(): Promise<void>; isConnected(): boolean } {
   let link: BleLink | null = null;
   let listeners: (() => void)[] = [];
   const notify = () => listeners.forEach((cb) => cb());
@@ -78,9 +81,15 @@ export function createBleService(): DeviceService & { connect(): Promise<void>; 
     /** Must be called from a user tap (browser requires a gesture for pairing). */
     async connect() {
       if (link?.connected) return;
-      link = await connectOyster();
+      link = await connector();
       link.onStatus(() => notify());
       link.onDisconnect(() => notify());
+      notify();
+    },
+
+    async provisionWifi(ssid, password, onStep) {
+      if (!link?.connected) throw new Error("Connect over Bluetooth first.");
+      await link.sendWifi(ssid, password, onStep);
       notify();
     },
 
@@ -102,8 +111,14 @@ export function createBleService(): DeviceService & { connect(): Promise<void>; 
         hardwareId: link?.info.id ?? "—",
         firmware: link?.info.fw ?? null,
         wifiSsid: null,
-        state: online && s ? (STATE_MAP[s.state] ?? "READY") : "OFFLINE",
-        runtimeSeconds: online && s ? s.runtimeSeconds : 0,
+        state: online && s ? (STATE_MAP[s.state] ?? "FAULT") : "OFFLINE",
+        runtimeSeconds: s?.runtimeSeconds ?? 0,
+        bleConnected: !!link?.connected,
+        wifiConnected: online ? s?.wifiConnected ?? null : null,
+        ip: online ? s?.ip ?? null : null,
+        rawState: online ? s?.state ?? null : null,
+        serviceMode: online ? s?.serviceMode ?? null : null,
+        statusIssue: link?.statusIssue ?? null,
         connection: conn,
         lastSeenAt: s ? new Date(s.receivedAt).toISOString() : null,
         reportedOutputs: {},

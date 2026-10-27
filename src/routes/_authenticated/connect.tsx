@@ -5,9 +5,9 @@ import { AppShell, Card } from "@/components/oyster/AppShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { bleSupport, pairOyster, type BleSession } from "@/lib/device/ble";
+import { bleSupport } from "@/lib/device/ble";
 import { useDevice } from "@/lib/device/context";
-import { supabase } from "@/integrations/supabase/client";
+
 
 export const Route = createFileRoute("/_authenticated/connect")({
   head: () => ({ meta: [{ title: "Connect device — OYSTER" }, { name: "description", content: "Pair your OYSTER unit and set up Wi-Fi." }] }),
@@ -16,9 +16,9 @@ export const Route = createFileRoute("/_authenticated/connect")({
 
 function Connect() {
   const support = bleSupport();
-  const { select } = useDevice();
+  const { select, snapshot, connectBle, provisionWifi } = useDevice();
   const navigate = useNavigate();
-  const [session, setSession] = useState<BleSession | null>(null);
+  const session = snapshot?.bleConnected ? snapshot : null;
   const [step, setStep] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,7 +27,7 @@ function Connect() {
 
   async function scan() {
     setErr(""); setBusy(true); setStep("Looking for nearby OYSTER units…");
-    try { setSession(await pairOyster()); setStep("Paired over Bluetooth."); }
+    try { await connectBle(); setStep("Paired over Bluetooth."); }
     catch (e) { setErr(e instanceof Error ? e.message : "Pairing failed"); setStep(""); }
     finally { setBusy(false); }
   }
@@ -39,16 +39,10 @@ function Connect() {
     if (pw.length > 0 && pw.length < 8) return setErr("Wi-Fi passwords are at least 8 characters.");
     setErr(""); setBusy(true);
     try {
-      await session.sendWifi(ssid.trim(), pw, setStep);
-      setStep("Device confirmed Wi-Fi. Saving to your account…");
-      const { data: u } = await supabase.auth.getUser();
-      const { data, error } = await supabase.from("devices")
-        .upsert({ owner_id: u.user!.id, hardware_id: session.info.id, name: session.info.name ?? "OYSTER Unit", firmware_version: session.info.fw ?? null, wifi_ssid: ssid.trim() }, { onConflict: "owner_id,hardware_id" })
-        .select("id").single();
-      if (error) throw error;
-      session.disconnect();
-      select({ mode: "cloud", id: data.id });
-      toast.success("Device set up. It will show online once it reports in.");
+      await provisionWifi(ssid.trim(), pw, setStep);
+      setPw("");
+      setStep("ESP32 confirmed Wi-Fi. Bluetooth remains connected.");
+      toast.success("Wi-Fi connected. Live control stays on Bluetooth.");
       navigate({ to: "/home" });
     } catch (e) { setErr(e instanceof Error ? e.message : "Setup failed"); }
     finally { setBusy(false); }
@@ -68,7 +62,7 @@ function Connect() {
           <Button size="lg" className="w-full" onClick={scan} disabled={busy}>{busy ? "Scanning…" : "Scan for OYSTER devices"}</Button>
         ) : (
           <form onSubmit={provision} className="space-y-3">
-            <p className="text-sm">Paired: <b>{session.info.name ?? session.info.id}</b></p>
+            <p className="text-sm">Paired: <b>{session.name}</b></p>
             <div className="space-y-1.5"><Label htmlFor="ssid">Wi-Fi name</Label><Input id="ssid" className="h-11" value={ssid} onChange={(e) => setSsid(e.target.value)} /></div>
             <div className="space-y-1.5"><Label htmlFor="pw">Wi-Fi password</Label><Input id="pw" type="password" className="h-11" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
             <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Working…" : "Send to device"}</Button>

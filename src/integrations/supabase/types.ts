@@ -170,6 +170,24 @@ export type Database = {
         }
         Relationships: []
       }
+      service_credentials: {
+        Row: {
+          changed_at: string | null
+          pin_hash: string
+          user_id: string
+        }
+        Insert: {
+          changed_at?: string | null
+          pin_hash?: string
+          user_id: string
+        }
+        Update: {
+          changed_at?: string | null
+          pin_hash?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           id: string
@@ -193,6 +211,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      change_service_pin: {
+        Args: { _current_pin: string; _new_pin: string }
+        Returns: boolean
+      }
       has_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -200,6 +222,7 @@ export type Database = {
         }
         Returns: boolean
       }
+      verify_service_pin: { Args: { _pin: string }; Returns: boolean }
     }
     Enums: {
       app_role: "admin" | "technician" | "user"
