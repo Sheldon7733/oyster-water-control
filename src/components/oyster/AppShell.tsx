@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Bell, Home, Settings, FlaskConical } from "lucide-react";
+import { Bell, Home, Settings, FlaskConical, Wrench } from "lucide-react";
 import type { ReactNode } from "react";
 import { Logo } from "./Logo";
 import { useDevice } from "@/lib/device/context";
@@ -54,6 +54,9 @@ function BottomNav() {
         </Link>
         <Link to="/alerts" className={item} activeProps={active}>
           <Bell className="h-5 w-5" /> Alerts
+        </Link>
+        <Link to="/service" className={item} activeProps={active}>
+          <Wrench className="h-5 w-5" /> Service
         </Link>
         <Link to="/settings" className={item} activeProps={active}>
           <Settings className="h-5 w-5" /> Settings
