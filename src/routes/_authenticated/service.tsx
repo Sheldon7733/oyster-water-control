@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { supabase } from "@/integrations/supabase/client";
+import { useServerFn } from "@tanstack/react-start";
+import { verifyServicePin } from "@/lib/service-pin.functions";
 import { useDevice } from "@/lib/device/context";
 import { requestedOutputs } from "@/lib/device/commands";
 import { OUTPUTS, type OutputKey } from "@/lib/device/types";
@@ -23,39 +24,38 @@ function Service() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ key: OutputKey; label: string; on: boolean } | null>(null);
+  const verifyPin = useServerFn(verifyServicePin);
 
   async function unlock(e: FormEvent) {
     e.preventDefault(); setErr(""); setBusy(true);
     try {
-      const { data: u } = await supabase.auth.getUser();
-      if (!u.user?.email) throw new Error("Sign in with email to use Service Mode.");
-      const { error } = await supabase.auth.signInWithPassword({ email: u.user.email, password: pw });
-      if (error) throw new Error("Password is incorrect.");
-      const { data: isTech } = await supabase.rpc("has_role", { _user_id: u.user.id, _role: "technician" });
-      if (!isTech) throw new Error("This account is not a technician account.");
-      setUnlocked(true); setPw("");
+      await verifyPin({ data: { pin: pw } });
+      setUnlocked(true);
     } catch (e) { setErr(e instanceof Error ? e.message : "Could not unlock"); }
     finally { setBusy(false); }
   }
 
   async function confirm() {
     if (!pending || !service) return;
+    setBusy(true);
     try {
+      // Re-authorize every output request; the unlocked view is not a credential.
+      await verifyPin({ data: { pin: pw } });
       const c = await service.send("SET_OUTPUT", { output: pending.key, on: pending.on });
       if (c.status === "rejected") toast.error(c.deviceMessage ?? "Rejected");
-      else toast.success(isDemo ? "Sent to simulated unit" : "Request queued — waiting for unit");
+      else toast.success(isDemo ? "Sent to simulated unit" : service.kind === "ble" ? "Sent over Bluetooth — firmware safety checks still apply" : "Request queued — waiting for unit");
       await refresh();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
-    setPending(null);
+    setPending(null); setBusy(false);
   }
 
   if (!unlocked)
     return (
       <AppShell title="Service Mode">
         <Card>
-          <p className="text-sm text-muted-foreground">For technicians only. Re-enter your password to continue.</p>
+          <p className="text-sm text-muted-foreground">For authorized technicians only. Enter your Service PIN to continue.</p>
           <form onSubmit={unlock} className="mt-4 space-y-3">
-            <Input type="password" aria-label="Password" placeholder="Your password" className="h-11" value={pw} onChange={(e) => setPw(e.target.value)} />
+            <Input type="password" inputMode="numeric" aria-label="Service PIN" placeholder="Service PIN" maxLength={12} className="h-11" value={pw} onChange={(e) => setPw(e.target.value)} />
             <Button type="submit" className="w-full" disabled={busy || !pw}>{busy ? "Checking…" : "Unlock"}</Button>
           </form>
           {err && <p className="mt-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{err}</p>}
@@ -83,7 +83,7 @@ function Service() {
                     {locked && " · Disabled in configuration"}
                   </p>
                 </div>
-                <Switch checked={r?.on ?? !!reported} disabled={locked} onCheckedChange={(on) => setPending({ key: o.key, label: o.label, on })} />
+                <Switch aria-label={o.label} checked={r?.on ?? !!reported} disabled={locked || busy || (service.kind === "ble" && !snapshot?.bleConnected)} onCheckedChange={(on) => setPending({ key: o.key, label: o.label, on })} />
               </div>
             );
           })}
@@ -95,7 +95,7 @@ function Service() {
             <AlertDialogTitle>Turn {pending?.label} {pending?.on ? "ON" : "OFF"}?</AlertDialogTitle>
             <AlertDialogDescription>{isDemo ? "Simulated unit only." : "The unit will apply this only if its safety checks allow it."}</AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction onClick={confirm}>Confirm</AlertDialogAction></AlertDialogFooter>
+          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={confirm}>Confirm</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </AppShell>
