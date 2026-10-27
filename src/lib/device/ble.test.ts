@@ -29,7 +29,7 @@ describe("live subscription and provisioning", () => {
       startNotifications: vi.fn(async () => { listener?.({ target: { value: encode(firmwareStatus) } }); }),
       readValue: vi.fn(async () => encode(firmwareStatus)),
     };
-    const commandChar = { writeValue: vi.fn(async () => {}) };
+    const commandChar = { writeValue: vi.fn(async (_value: Uint8Array) => {}) };
     const wifiChar = { writeValue: vi.fn(async () => { listener?.({ target: { value: encode({ ...firmwareStatus, wifi_connected: true, ip: "192.168.1.20" }) } }); }) };
     const service = { getCharacteristic: vi.fn(async (id: string) => id === INFO_CHAR_UUID ? { readValue: async () => encode({ device_id: "ESP32-1", firmware: "1.0", device_name: "OYSTER" }) } : id === PROV_STATUS_CHAR_UUID ? statusChar : id === WIFI_CHAR_UUID ? wifiChar : commandChar) };
     const device = { gatt: { connected: true, connect: async () => ({ getPrimaryService: async () => service }), disconnect: vi.fn() }, addEventListener: vi.fn(), removeEventListener: vi.fn() };
