@@ -55,6 +55,12 @@ export interface DeviceSnapshot {
   /** "online" only when the device itself reported recently. */
   connection: "online" | "offline" | "never_reported";
   lastSeenAt: string | null;
+  bleConnected?: boolean;
+  wifiConnected?: boolean | null;
+  ip?: string | null;
+  rawState?: string | null;
+  serviceMode?: boolean | null;
+  statusIssue?: string | null;
   /** Outputs as REPORTED by the device. */
   reportedOutputs: Partial<Record<OutputKey, boolean>>;
   eoSmpsEnabled: boolean;
@@ -68,6 +74,7 @@ export interface DeviceService {
   send(command: CommandKind, payload?: DeviceCommand["payload"]): Promise<DeviceCommand>;
   /** BLE only: open the Bluetooth link. Must be triggered by a user tap. */
   connect?(): Promise<void>;
+  provisionWifi?(ssid: string, password: string, onStep: (message: string) => void): Promise<void>;
   /** BLE only: called when live status arrives or the link drops. Returns an unsubscribe. */
   onUpdate?(cb: () => void): () => void;
 }
