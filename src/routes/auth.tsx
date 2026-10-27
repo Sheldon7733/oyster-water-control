@@ -38,6 +38,8 @@ function AuthPage() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [otp, setOtp] = useState("");
+  const [verifyBusy, setVerifyBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
   const [resendBusy, setResendBusy] = useState(false);
@@ -52,9 +54,29 @@ function AuthPage() {
       const { error } = await supabase.auth.resend({ type: "signup", email: parsed.data, options: { emailRedirectTo: window.location.origin } });
       if (error) throw error;
       setResendAfter(Date.now() + 60000);
-      setNotice("If this account needs verification, a new confirmation link is on its way. Check spam too.");
+      setNotice("If this account needs verification, a new one-time code is on its way. Check spam too.");
     } catch (e) { setNotice(authErrorMessage(e)); }
     finally { setResendBusy(false); }
+  }
+
+  async function verifyCode(e: FormEvent) {
+    e.preventDefault();
+    const code = otp.trim();
+    if (!/^\d{6,8}$/.test(code)) {
+      setNotice("Enter the verification code from your email.");
+      return;
+    }
+    setVerifyBusy(true);
+    setNotice("");
+    try {
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: "signup" });
+      if (error) throw error;
+      navigate({ to: "/home" });
+    } catch (err) {
+      setNotice(authErrorMessage(err));
+    } finally {
+      setVerifyBusy(false);
+    }
   }
 
   async function submit(e: FormEvent) {
@@ -104,14 +126,18 @@ function AuthPage() {
       <Logo />
       <div className="mt-10 card-surface p-6">
         {sent ? (
-          <div className="space-y-3 text-center">
-            <h1 className="text-xl font-bold text-primary">Check your email</h1>
+          <div className="space-y-4">
+            <h1 className="text-xl font-bold text-primary">Verify your email</h1>
             <p className="text-sm text-muted-foreground">
-              We sent a confirmation link to <b>{email}</b>. Open it to finish creating your account.
+              Enter the one-time code sent to <b>{email}</b>. Check your spam folder too.
             </p>
-            <p className="text-xs text-muted-foreground">Verification pending. Check your spam folder too.</p>
-            <Button variant="outline" className="w-full" disabled={resendBusy} onClick={resend}>{resendBusy ? "Sending…" : "Resend confirmation"}</Button>
-            <Button variant="outline" className="w-full" onClick={() => { setSent(false); setMode("signin"); }}>
+            <form onSubmit={verifyCode} className="space-y-3">
+              <Label htmlFor="email-otp">Email verification code</Label>
+              <Input id="email-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} className="h-12 text-center text-xl tracking-[0.3em]" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))} placeholder="123456" />
+              <Button type="submit" size="lg" className="w-full" disabled={verifyBusy}>{verifyBusy ? "Verifying…" : "Verify email"}</Button>
+            </form>
+            <Button variant="outline" className="w-full" disabled={resendBusy} onClick={resend}>{resendBusy ? "Sending…" : "Resend code"}</Button>
+            <Button variant="ghost" className="w-full" onClick={() => { setSent(false); setOtp(""); setMode("signin"); setNotice(""); }}>
               Back to sign in
             </Button>
           </div>
