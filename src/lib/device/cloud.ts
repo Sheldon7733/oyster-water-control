@@ -1,5 +1,4 @@
-// Real path: reads what the ESP32 reported and queues commands it must acknowledge.
-// Authorization is enforced in the database (row-level rules + triggers), not here.
+// Cloud path: reads ESP32-reported state and queues commands for authenticated devices.
 import { supabase } from "@/integrations/supabase/client";
 import { connectionFromLastSeen } from "./commands";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState } from "./types";
@@ -23,29 +22,39 @@ export function createCloudService(deviceId: string): DeviceService {
         hardwareId: d.hardware_id,
         firmware: d.firmware_version,
         wifiSsid: d.wifi_ssid,
-        // Never show a live state the device has not recently reported.
         state: connection === "online" ? ((st?.state as DeviceState) ?? "OFFLINE") : "OFFLINE",
         runtimeSeconds: st?.runtime_seconds ?? 0,
         connection,
         lastSeenAt: st?.last_seen_at ?? null,
         reportedOutputs: (st?.outputs as DeviceSnapshot["reportedOutputs"]) ?? {},
         eoSmpsEnabled: d.eo_smps_enabled,
-        alarms: (alarms.data ?? []).map(
-          (a): Alarm => ({
-            id: a.id,
-            code: a.code,
-            severity: a.severity as Alarm["severity"],
-            message: a.message,
-            active: a.active,
-            raisedAt: a.raised_at,
-            clearedAt: a.cleared_at,
-          }),
-        ),
+        alarms: (alarms.data ?? []).map((a): Alarm => ({
+          id: a.id,
+          code: a.code,
+          severity: a.severity as Alarm["severity"],
+          message: a.message,
+          active: a.active,
+          raisedAt: a.raised_at,
+          clearedAt: a.cleared_at,
+        })),
         commands: (cmds.data ?? []).map(toCommand),
       };
     },
-    async send() {
-      throw new Error("Remote control is not enabled for this firmware. Use direct Bluetooth control.");
+    async send(command, payload = {}) {
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) throw new Error("Sign in before sending remote commands.");
+      if (command === "SET_OUTPUT" && (!payload.output || typeof payload.on !== "boolean")) {
+        throw new Error("Select an output and an explicit on/off state.");
+      }
+      const { data, error } = await supabase.from("commands").insert({
+        device_id: deviceId,
+        requested_by: authData.user.id,
+        command,
+        payload,
+        status: "pending",
+      }).select("*").single();
+      if (error) throw new Error(error.message);
+      return toCommand(data);
     },
   };
 }
