@@ -8,9 +8,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { useDevice } from "@/lib/device/context";
 import { deviceMode, requestedOutputs } from "@/lib/device/commands";
 import { ServiceExit } from "@/components/oyster/ServiceExit";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { verifyServicePin } from "@/lib/service-pin.functions";
 import { OUTPUTS, type OutputKey } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/service")({
@@ -22,7 +19,6 @@ function Service() {
   const { snapshot, service, isDemo, refresh } = useDevice();
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ key: OutputKey; label: string; on: boolean } | null>(null);
-  const [pin, setPin] = useState("");
   // Keep the last command visible immediately. BLE firmware currently does not
   // report per-output feedback, so relying only on reportedOutputs made switches
   // snap back to OFF after every command.
@@ -33,7 +29,6 @@ function Service() {
     const action = pending;
     setBusy(true);
     try {
-      if (!isDemo) await verifyServicePin({ data: { pin } });
       const c = await service.send("SET_OUTPUT", { output: action.key, on: action.on });
       if (c.status === "rejected") {
         toast.error(c.deviceMessage ?? "Device rejected the command");
@@ -53,7 +48,6 @@ function Service() {
         <Card>
           <p className="mb-2 text-sm font-semibold text-primary">Mode: {deviceMode(snapshot)}{isDemo ? " (simulated)" : ""}</p>
           <p className="mb-3 text-xs text-muted-foreground">Manual ON and OFF commands enter SERVICE mode. Only ALL_OFF exits. Requested switches are not relay feedback.</p>
-          {!isDemo && <div className="mb-3 space-y-1"><Label htmlFor="service-pin">Technician PIN</Label><Input id="service-pin" type="password" inputMode="numeric" autoComplete="off" value={pin} onChange={e => setPin(e.target.value)} /></div>}
           {OUTPUTS.map((o) => {
             const reported = snapshot?.reportedOutputs[o.key];
             const r = req[o.key];
