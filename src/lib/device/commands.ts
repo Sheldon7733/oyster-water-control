@@ -1,4 +1,4 @@
-import type { DeviceCommand, OutputKey } from "./types";
+import { OUTPUTS, type DeviceCommand, type DeviceSnapshot, type OutputKey } from "./types";
 
 export const COMMAND_TTL_MS = 60_000;
 /** Device counts as online only if it reported within this window. */
@@ -33,10 +33,22 @@ export function requestedOutputs(commands: DeviceCommand[], now = Date.now()) {
   const out: Partial<Record<OutputKey, { on: boolean; status: DeviceCommand["status"] }>> = {};
   const sorted = [...commands].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   for (const c of sorted) {
+    if (c.command === "ALL_OFF" && ["sent", "confirmed", "acknowledged"].includes(c.status)) {
+      for (const o of OUTPUTS) out[o.key] = { on: false, status: c.status };
+    }
     if (c.command !== "SET_OUTPUT" || !c.payload.output) continue;
     out[c.payload.output] = { on: !!c.payload.on, status: effectiveStatus(c, now) };
   }
   return out;
+}
+
+export function deviceMode(snapshot: DeviceSnapshot | null) {
+  if (snapshot?.connection !== "online" || typeof snapshot.serviceMode !== "boolean") return "UNKNOWN";
+  return snapshot.serviceMode ? "SERVICE" : "AUTO";
+}
+
+export function automaticControlsAllowed(snapshot: DeviceSnapshot | null) {
+  return deviceMode(snapshot) === "AUTO" && !snapshot?.commands.some(c => c.command === "ALL_OFF" && c.status === "sent");
 }
 
 export function formatRuntime(seconds: number) {

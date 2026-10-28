@@ -35,7 +35,7 @@ function Settings() {
           <div key={k} className="flex justify-between border-b py-2 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className="font-semibold">{v}</span></div>
         )) : <p className="text-sm text-muted-foreground">No device connected.</p>}
       </Card>
-      <div className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 text-sm text-muted-foreground">Service PIN has been removed. Anyone who can sign in to this app can open Service Mode. Keep your account secure; device firmware safety interlocks must remain enabled.</div>
+      <p className="mt-4 text-sm text-muted-foreground">Manual outputs require your technician PIN. Device safety interlocks remain enabled. Wi-Fi connection does not enable remote control.</p>
       <div className="mt-4 space-y-3">
         <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
         <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>

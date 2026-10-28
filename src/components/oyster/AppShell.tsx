@@ -20,6 +20,7 @@ export function AppShell({ title, children, nav = true }: { title?: string; chil
   const badges = isDemo ? [] : service?.kind === "ble" ? [
     { text: snapshot?.bleConnected ? "BLE connected" : "BLE disconnected", good: !!snapshot?.bleConnected },
     { text: snapshot?.wifiConnected === true ? "ESP32 Wi-Fi connected" : snapshot?.wifiConnected === false ? "ESP32 Wi-Fi disconnected" : "ESP32 Wi-Fi unknown", good: snapshot?.wifiConnected === true },
+    { text: "Remote control not enabled", good: false },
   ] : service?.kind === "cloud" ? [
     { text: snapshot?.connection === "online" ? "Cloud reporting live" : snapshot?.lastSeenAt ? "Cloud reporting stale" : "Cloud: no device reports", good: snapshot?.connection === "online" },
   ] : [];

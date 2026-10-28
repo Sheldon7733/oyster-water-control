@@ -6,7 +6,8 @@ import { AppShell, Card } from "@/components/oyster/AppShell";
 import { AlarmRow, StateBadge } from "@/components/oyster/bits";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
-import { effectiveStatus, formatRuntime } from "@/lib/device/commands";
+import { automaticControlsAllowed, deviceMode, effectiveStatus, formatRuntime } from "@/lib/device/commands";
+import { ServiceExit } from "@/components/oyster/ServiceExit";
 import type { CommandKind } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/home")({
@@ -59,6 +60,8 @@ function Home() {
 
   const s = snapshot;
   const online = s?.connection === "online";
+  const mode = deviceMode(s);
+  const autoAllowed = service.kind !== "cloud" && automaticControlsAllowed(s);
   const last = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 
   const connectionText = online
@@ -89,6 +92,7 @@ function Home() {
       <Card className="text-center">
         <p className="text-sm text-muted-foreground">{s?.name ?? "Loading…"}</p>
         <div className="my-4">{s && <StateBadge state={s.state} />}</div>
+        <p className="text-sm font-semibold text-primary">Mode: {mode}{isDemo ? " (simulated)" : ""}</p>
         <p className="font-display text-4xl font-bold text-primary">{formatRuntime(s?.runtimeSeconds ?? 0)}</p>
         <p className="text-xs text-muted-foreground">{online ? "Runtime" : "Last reported runtime"}</p>
         {s?.rawState && <p className="mt-1 text-xs text-muted-foreground">{s.rawState.replaceAll("_", " ")}</p>}
@@ -96,10 +100,13 @@ function Home() {
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <Button size="lg" onClick={() => send("START")} disabled={!online || !!busy}><Play />Start</Button>
-        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(isBle && !online) || (!!busy && busy !== "STOP")}><Square />Stop</Button>
-        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!online || !!busy}><Sparkles />Clean</Button>
+        <Button size="lg" onClick={() => send("START")} disabled={!autoAllowed || !!busy}><Play />Start</Button>
+        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={service.kind === "cloud" || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />Stop</Button>
+        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!autoAllowed || !!busy}><Sparkles />Clean</Button>
       </div>
+      {mode !== "AUTO" && <p className="mt-2 text-sm text-muted-foreground">{mode === "SERVICE" ? "Exit Service Mode before starting an automatic cycle." : "Fresh AUTO status is required for Start and Clean."}</p>}
+      {service.kind === "cloud" && <p className="mt-2 text-sm text-muted-foreground">Remote control is not enabled for this firmware. Use Bluetooth near the unit.</p>}
+      <ServiceExit />
       {last && (
         <p className="mt-2 text-center text-xs text-muted-foreground">
           Last command: {last.command} — {effectiveStatus(last)}
