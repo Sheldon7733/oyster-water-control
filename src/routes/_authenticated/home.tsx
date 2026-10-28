@@ -7,7 +7,6 @@ import { AlarmRow, StateBadge } from "@/components/oyster/bits";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
 import { automaticControlsAllowed, deviceMode, effectiveStatus, formatRuntime } from "@/lib/device/commands";
-import { ServiceExit } from "@/components/oyster/ServiceExit";
 import type { CommandKind } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/home")({
@@ -104,9 +103,8 @@ function Home() {
         <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={service.kind === "cloud" || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />Stop</Button>
         <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!autoAllowed || !!busy}><Sparkles />Clean</Button>
       </div>
-      {mode !== "AUTO" && <p className="mt-2 text-sm text-muted-foreground">{mode === "SERVICE" ? "Exit Service Mode before starting an automatic cycle." : "Fresh AUTO status is required for Start and Clean."}</p>}
+      {mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
       {service.kind === "cloud" && <p className="mt-2 text-sm text-muted-foreground">Remote control is not enabled for this firmware. Use Bluetooth near the unit.</p>}
-      <ServiceExit />
       {last && (
         <p className="mt-2 text-center text-xs text-muted-foreground">
           Last command: {last.command} — {effectiveStatus(last)}
