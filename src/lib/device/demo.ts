@@ -16,6 +16,8 @@ function initial(): DeviceSnapshot {
     state: "READY",
     runtimeSeconds: 0,
     connection: "online",
+    serviceMode: false,
+    rawState: "STOPPED",
     lastSeenAt: new Date(now).toISOString(),
     reportedOutputs: {
       ec_pump: false,
@@ -70,6 +72,7 @@ export const demoService: DeviceService = {
   },
   async send(command, payload = {}) {
     const s = get();
+    if ((command === "START" || command === "CLEAN") && s.serviceMode !== false) throw new Error("Exit Service Mode first.");
     const now = Date.now();
     const c: DeviceCommand = {
       id: crypto.randomUUID(),
@@ -96,7 +99,14 @@ export const demoService: DeviceService = {
       if (command === "START") st.state = "RUNNING";
       if (command === "CLEAN") st.state = "CLEANING";
       if (command === "STOP") st.state = "READY";
+      if (command === "ALL_OFF") {
+        st.serviceMode = false;
+        st.state = "READY";
+        st.rawState = "STOPPED";
+        for (const key of Object.keys(st.reportedOutputs) as OutputKey[]) st.reportedOutputs[key] = false;
+      }
       if (command === "SET_OUTPUT" && payload.output) {
+        st.serviceMode = true;
         st.reportedOutputs[payload.output as OutputKey] = !!payload.on;
       }
     }, 1200);

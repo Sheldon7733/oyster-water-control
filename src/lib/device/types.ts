@@ -2,8 +2,8 @@
 // DeviceService, so swapping demo for a real ESP32/cloud path needs no UI rewrite.
 
 export type DeviceState = "READY" | "RUNNING" | "CLEANING" | "OFFLINE" | "FAULT";
-export type CommandKind = "START" | "STOP" | "CLEAN" | "SET_OUTPUT";
-export type CommandStatus = "pending" | "acknowledged" | "rejected" | "expired" | "superseded";
+export type CommandKind = "START" | "STOP" | "CLEAN" | "SET_OUTPUT" | "ALL_OFF";
+export type CommandStatus = "pending" | "sent" | "confirmed" | "acknowledged" | "rejected" | "expired" | "superseded";
 
 export const OUTPUTS = [
   { key: "ec_pump", label: "EC Pump" },

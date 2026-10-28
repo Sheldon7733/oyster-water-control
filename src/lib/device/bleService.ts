@@ -3,6 +3,7 @@
 // characteristic. Nothing here fakes connectivity: "online" means a BLE link is
 // up AND a status notification arrived recently.
 import { connectOyster, type BleLink, type BleStatus } from "./ble";
+import { automaticControlsAllowed } from "./commands";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState, OutputKey } from "./types";
 
 /** Firmware emits status ~every 2 s; older than this counts as stale. */
@@ -66,7 +67,19 @@ function alarmsFromStatus(s: BleStatus): Alarm[] {
 export function createBleService(connector: () => Promise<BleLink> = connectOyster): DeviceService & { connect(): Promise<void>; isConnected(): boolean } {
   let link: BleLink | null = null;
   let listeners: (() => void)[] = [];
+  let commands: DeviceCommand[] = [];
+  let statusVersion = 0;
+  let exitRequest: { command: DeviceCommand; baseline: number; written: boolean } | null = null;
   const notify = () => listeners.forEach((cb) => cb());
+
+  function confirmExit() {
+    const s = link?.lastStatus;
+    if (exitRequest?.written && statusVersion > exitRequest.baseline && connection() === "online" && s?.serviceMode === false && s.state === "STOPPED") {
+      exitRequest.command.status = "confirmed";
+      exitRequest.command.deviceMessage = "Fresh status confirms AUTO ready (STOPPED). Individual relay feedback is unavailable.";
+      exitRequest = null;
+    }
+  }
 
   function connection(now = Date.now()): DeviceSnapshot["connection"] {
     if (!link || !link.connected) return "offline";
@@ -82,7 +95,9 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
     async connect() {
       if (link?.connected) return;
       link = await connector();
-      link.onStatus(() => notify());
+      commands = [];
+      exitRequest = null;
+      link.onStatus(() => { statusVersion += 1; confirmExit(); notify(); });
       link.onDisconnect(() => notify());
       notify();
     },
@@ -124,12 +139,15 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
         reportedOutputs: {},
         eoSmpsEnabled: true,
         alarms: online && s ? alarmsFromStatus(s) : [],
-        commands: [],
+        commands: commands.map(c => ({ ...c, payload: { ...c.payload } })),
       };
     },
 
     async send(command, payload = {}): Promise<DeviceCommand> {
       if (!link || !link.connected) throw new Error("Bluetooth is disconnected. Reconnect to the unit first.");
+      if ((command === "START" || command === "CLEAN") && !automaticControlsAllowed(await this.load())) {
+        throw new Error("Fresh AUTO status is required. Exit Service Mode with ALL_OFF first.");
+      }
       let wire: string;
       if (command === "SET_OUTPUT") {
         const o = payload.output ? OUTPUT_COMMANDS[payload.output] : null;
@@ -138,17 +156,30 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
       } else {
         wire = command; // START / STOP / CLEAN are already the firmware's strings
       }
-      await link.sendCommand(wire);
       const now = new Date().toISOString();
-      return {
-        id: `ble-${Date.now()}`,
+      const c: DeviceCommand = {
+        id: crypto.randomUUID(),
         command,
         payload,
-        status: "acknowledged",
+        status: "pending",
         createdAt: now,
         expiresAt: now,
-        deviceMessage: `Sent "${wire}" over Bluetooth`,
+        deviceMessage: `Writing "${wire}" over Bluetooth`,
       };
+      commands = [...commands.slice(-49), c];
+      if (command === "ALL_OFF") exitRequest = { command: c, baseline: statusVersion, written: false };
+      try {
+        await link.sendCommand(wire);
+        c.status = "sent";
+        c.deviceMessage = `Sent "${wire}" over Bluetooth — not a device acknowledgement`;
+        if (command === "ALL_OFF" && exitRequest?.command === c) { exitRequest.written = true; confirmExit(); }
+      } catch (e) {
+        c.status = "rejected";
+        c.deviceMessage = "Bluetooth write failed; device outcome unknown.";
+        if (exitRequest?.command === c) exitRequest = null;
+        throw e;
+      } finally { notify(); }
+      return { ...c };
     },
   };
 }

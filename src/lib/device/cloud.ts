@@ -45,6 +45,8 @@ export function createCloudService(deviceId: string): DeviceService {
       };
     },
     async send(command, payload = {}) {
+      throw new Error("Remote control is not enabled for this firmware. Use direct Bluetooth control.");
+      /* Cloud command delivery requires authenticated firmware polling and acknowledgements.
       const { data: u } = await supabase.auth.getUser();
       if (!u.user) throw new Error("Please sign in again.");
       const { data, error } = await supabase
@@ -54,6 +56,7 @@ export function createCloudService(deviceId: string): DeviceService {
         .single();
       if (error) throw new Error(error.message);
       return toCommand(data);
+      */
     },
   };
 }
