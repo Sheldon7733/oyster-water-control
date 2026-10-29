@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useDevice, clearDeviceSelection } from "@/lib/device/context";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
+import { CloudRegistration } from "@/components/oyster/CloudRegistration";
 
 
 export const Route = createFileRoute("/_authenticated/settings")({
@@ -36,6 +37,7 @@ function Settings() {
         )) : <p className="text-sm text-muted-foreground">No device connected.</p>}
       </Card>
       <p className="mt-4 text-sm text-muted-foreground">Manual outputs require your technician PIN. Device safety interlocks remain enabled. Wi-Fi connection does not enable remote control.</p>
+      <CloudRegistration />
       <div className="mt-4 space-y-3">
         <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
         <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>
