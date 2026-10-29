@@ -11,6 +11,8 @@ export function CloudRegistration() {
   const [provisioning, setProvisioning] = useState<CloudProvisioningResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [provisioned, setProvisioned] = useState(false);
+  const [provisionStep, setProvisionStep] = useState("");
   const status = result?.hardwareId === snapshot?.hardwareId ? result?.status : null;
   const stableHardwareId = !!snapshot?.hardwareId && /^OYSTER-ESP32-[A-Fa-f0-9]{6,16}$/.test(snapshot.hardwareId);
 
@@ -33,6 +35,10 @@ export function CloudRegistration() {
       const created = await registerCloudDevice(snapshot.hardwareId, snapshot.name || "OYSTER-ESP32");
       setProvisioning(created);
       setError("");
+      if (service?.provisionCloud) {
+        await service.provisionCloud(created.provisioning.device_id, created.provisioning.device_token, setProvisionStep);
+        setProvisioned(true);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Cloud registration failed.");
     } finally { setBusy(false); }
@@ -54,8 +60,9 @@ export function CloudRegistration() {
       <Button variant="outline" className="mt-3 w-full" disabled={busy || !service?.cloudRegistration || !snapshot?.hardwareId || snapshot.hardwareId === "—"} onClick={check}><RefreshCw className="mr-2 h-4 w-4" />{busy ? "Checking…" : "Check cloud registration"}</Button>
       <Button className="mt-2 w-full" disabled={busy || !stableHardwareId || !!provisioning} onClick={register}><ShieldCheck className="mr-2 h-4 w-4" />{busy ? "Registering…" : "Register this ESP32 for cloud"}</Button>
       {provisioning && <div className="mt-3 rounded-md border p-3 text-sm">
-        <p className="font-semibold">Device registered. Save these values now.</p>
-        <p className="mt-2 text-xs text-muted-foreground">The device token is shown only once. Keep it private and never commit it to GitHub.</p>
+        <p className="font-semibold">{provisioned ? "Device registered and credentials saved over Bluetooth." : "Device registered. Firmware provisioning is still required."}</p>
+        {provisionStep && <p className="mt-2 text-xs text-muted-foreground">{provisionStep}</p>}
+        <p className="mt-2 text-xs text-muted-foreground">The device token is shown only once in this screen. Keep it private and never commit it to GitHub.</p>
         <p className="mt-3 text-xs text-muted-foreground">Device UUID</p><code className="block break-all select-all">{provisioning.provisioning.device_id}</code>
         <p className="mt-3 text-xs text-muted-foreground">Device token</p><code className="block break-all select-all">{provisioning.provisioning.device_token}</code>
         <p className="mt-3 text-xs text-muted-foreground">API endpoint</p><code className="block break-all select-all">{provisioning.provisioning.endpoint}</code>
