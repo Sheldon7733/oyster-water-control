@@ -44,6 +44,17 @@ export function CloudRegistration() {
     } finally { setBusy(false); }
   }
 
+  async function provisionNow() {
+    if (!provisioning || !service?.provisionCloud) return;
+    setBusy(true); setError(""); setProvisionStep("");
+    try {
+      await service.provisionCloud(provisioning.provisioning.device_id, provisioning.provisioning.device_token, setProvisionStep);
+      setProvisioned(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not provision the ESP32. Reconnect over Bluetooth and retry.");
+    } finally { setBusy(false); }
+  }
+
   return <section className="mt-5 border-t pt-4" aria-label="Cloud registration">
     <h2 className="font-bold text-primary">Cloud registration</h2>
     <p className="mt-2 text-sm text-muted-foreground">Remote control stays disabled until the device is securely provisioned and fresh telemetry is verified.</p>
@@ -66,7 +77,8 @@ export function CloudRegistration() {
         <p className="mt-3 text-xs text-muted-foreground">Device UUID</p><code className="block break-all select-all">{provisioning.provisioning.device_id}</code>
         <p className="mt-3 text-xs text-muted-foreground">Device token</p><code className="block break-all select-all">{provisioning.provisioning.device_token}</code>
         <p className="mt-3 text-xs text-muted-foreground">API endpoint</p><code className="block break-all select-all">{provisioning.provisioning.endpoint}</code>
-        <p className="mt-3 text-xs text-muted-foreground">Next: configure these in the firmware and flash it once. Remote control will remain blocked until fresh telemetry is received.</p>
+        {service?.provisionCloud && !provisioned && <Button variant="outline" className="mt-3 w-full" disabled={busy} onClick={provisionNow}>Send credentials to ESP32 over Bluetooth</Button>}
+        <p className="mt-3 text-xs text-muted-foreground">Remote control remains blocked until the firmware has a trusted TLS CA and fresh telemetry is received.</p>
       </div>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </>}
