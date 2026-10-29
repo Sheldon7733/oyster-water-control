@@ -68,6 +68,8 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       setSnapshot(await service.load());
       setError(null);
     } catch (e) {
+      // Never leave a previous cloud-online snapshot visible after a failed read.
+      if (service.kind === "cloud") setSnapshot(null);
       setError(e instanceof Error ? e.message : "Could not load device.");
     }
   }, [service]);

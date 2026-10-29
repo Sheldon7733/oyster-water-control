@@ -22,10 +22,12 @@ The managed Lovable Cloud account was successfully restored in the actual previe
 ### Preview verification
 Signed-in Settings → Check cloud registration completed with server-verified identity, registered account record, no reports and external registration unverified. Home Start/Stop remained disabled. Desktop and phone-width checks showed no page errors or horizontal overflow. BLE regression tests cover freshness, command strings and ALL_OFF confirmation; no physical device was tested. The app was not published, and the external device API was not redeployed.
 
+All 25 selected tests passed across seven files. The preview's automatic compiler/build log reported `build OK`; no manual build/typecheck command was run because the preview harness performs those checks. Hosted preview status reports its previous successful build; local preview verification covers this pass, not a new production deployment. Cloud read failures also clear the previous snapshot rather than retaining a stale online display.
+
 ### Exact files changed in this pass
 - `src/lib/device/cloud-registration.ts`, `cloud-registration.functions.ts`, `cloud-registration.test.ts`: typed fail-closed registration diagnostic, authenticated owner-scoped check, freshness tests.
 - `src/components/oyster/CloudRegistration.tsx`: Settings registration, reports and errors.
-- `src/lib/device/types.ts`, `cloud.ts`, `cloud.test.ts`, `bleService.ts`: interface diagnostic for cloud/BLE; cloud command guard and regression coverage. BLE wire behavior is unchanged.
+- `src/lib/device/types.ts`, `cloud.ts`, `cloud.test.ts`, `bleService.ts`, `context.tsx`: interface diagnostic for cloud/BLE; cloud command guard, failure snapshot clearing and regression coverage. BLE wire behavior is unchanged.
 - `src/components/oyster/AppShell.tsx`, `src/routes/_authenticated/settings.tsx`: explicit remote-disabled badge and registration section.
 - `src/routes/_authenticated/{home,service,connect,alerts}.tsx`, `src/routes/{index,auth}.tsx`: complete page-specific sharing metadata, without auth changes.
 - `AGENTS.md`, `roadmap.md`, `WIFI_REMOTE_CONTROL_STATUS.md`: architectural rule, outstanding blockers and this review.
