@@ -13,9 +13,9 @@
 
 ## Registration requirements
 1. Connect to the real ESP32 and read its stable MAC-derived ID, in the form `OYSTER-ESP32-<hex>`. The placeholder `OYSTER-ESP32-DEMO` is rejected.
-2. Sign in to the app and register the device from Settings. The API creates an owner-bound device record and a unique device token; the token is returned only once.
-3. Provision the device UUID and token into firmware securely. The current pilot sketch uses compile-time placeholders and must be configured and flashed. Do not commit the real token to GitHub.
-4. Install and verify the correct TLS root CA for `puxbbdjwlnnxuniwnzjr.supabase.co`. Do not use `setInsecure()`.
+2. Flash the updated pilot sketch once. It reports a stable MAC-based hardware ID and accepts cloud credentials over the existing BLE Wi-Fi characteristic, storing the UUID/token in ESP32 Preferences/NVS.
+3. Sign in to the app, connect to the unit over Bluetooth, and register it from Settings. The API creates an owner-bound device record and a unique device token; the app sends the token to the ESP32 over the already-paired BLE link. If BLE provisioning fails, retry from Settings while connected.
+4. Install and verify the correct TLS root CA for `puxbbdjwlnnxuniwnzjr.supabase.co` in the pilot sketch before flashing. The cloud code intentionally stays disabled while the CA is empty. Do not use `setInsecure()`.
 5. Verify telemetry updates every few seconds before enabling command tests.
 
 ## Safety and verification
