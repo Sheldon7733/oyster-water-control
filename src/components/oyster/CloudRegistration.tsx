@@ -100,7 +100,7 @@ export function CloudRegistration() {
       <dl className="mt-3 space-y-2 text-sm">
         <div><dt className="text-muted-foreground">Account verification</dt><dd>{status?.identityVerified ? "Verified on the server" : "Not checked"}</dd></div>
         <div><dt className="text-muted-foreground">Device in your account</dt><dd>{status ? status.accountDevice === "registered" ? "Registered account record" : "No matching account record" : "Not checked"}</dd></div>
-        <div><dt className="text-muted-foreground">External registration</dt><dd>{provisioning ? "Registered — firmware provisioning required" : "Not verified"}</dd></div>
+        <div><dt className="text-muted-foreground">External registration</dt><dd>{provisioned ? "Credentials provisioned over Bluetooth — awaiting telemetry" : provisioning ? "Registered — firmware provisioning required" : "Not verified"}</dd></div>
         <div><dt className="text-muted-foreground">Telemetry</dt><dd>{status ? status.telemetry === "live" ? "Recent report — firmware delivery still needs verification" : status.telemetry === "stale" ? "Last report is stale" : "No device reports" : "Not checked"}</dd></div>
         {status?.lastSeenAt && <div><dt className="text-muted-foreground">Last report</dt><dd>{new Date(status.lastSeenAt).toLocaleString()}</dd></div>}
       </dl>
