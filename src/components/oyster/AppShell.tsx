@@ -23,6 +23,7 @@ export function AppShell({ title, children, nav = true }: { title?: string; chil
     { text: "Remote control not enabled", good: false },
   ] : service?.kind === "cloud" ? [
     { text: snapshot?.connection === "online" ? "Cloud reporting live" : snapshot?.lastSeenAt ? "Cloud reporting stale" : "Cloud: no device reports", good: snapshot?.connection === "online" },
+    { text: "Remote control not enabled", good: false },
   ] : [];
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-background">

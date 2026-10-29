@@ -11,6 +11,8 @@ export const Route = createFileRoute("/")({
       { name: "description", content: "Sign in to monitor and control your OYSTER greywater recycling unit." },
       { property: "og:title", content: "OYSTER — Greywater Recycling Controller" },
       { property: "og:description", content: "Monitor and control your OYSTER greywater recycling unit from your phone." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: Welcome,

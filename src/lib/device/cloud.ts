@@ -1,6 +1,8 @@
 // Cloud path: reads ESP32-reported state and queues commands for authenticated devices.
 import { supabase } from "@/integrations/supabase/client";
 import { connectionFromLastSeen } from "./commands";
+import { REMOTE_DISABLED_MESSAGE } from "./cloud-registration";
+import { checkCloudRegistration } from "./cloud-registration.functions";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState } from "./types";
 
 export function createCloudService(deviceId: string): DeviceService {
@@ -14,6 +16,7 @@ export function createCloudService(deviceId: string): DeviceService {
         supabase.from("commands").select("*").eq("device_id", deviceId).order("created_at", { ascending: false }).limit(30),
       ]);
       if (dev.error) throw new Error(dev.error.message);
+      if (status.error || alarms.error || cmds.error) throw new Error("Cloud reports could not be loaded. Remote commands remain disabled.");
       const d = dev.data;
       const st = status.data;
       const connection = connectionFromLastSeen(st?.last_seen_at ?? null);
@@ -40,21 +43,13 @@ export function createCloudService(deviceId: string): DeviceService {
         commands: (cmds.data ?? []).map(toCommand),
       };
     },
-    async send(command, payload = {}) {
-      const { data: authData, error: authError } = await supabase.auth.getUser();
-      if (authError || !authData.user) throw new Error("Sign in before sending remote commands.");
-      if (command === "SET_OUTPUT" && (!payload.output || typeof payload.on !== "boolean")) {
-        throw new Error("Select an output and an explicit on/off state.");
-      }
-      const { data, error } = await supabase.from("commands").insert({
-        device_id: deviceId,
-        requested_by: authData.user.id,
-        command,
-        payload,
-        status: "pending",
-      }).select("*").single();
-      if (error) throw new Error(error.message);
-      return toCommand(data);
+    async cloudRegistration() {
+      const current = await this.load();
+      return checkCloudRegistration({ data: { hardwareId: current.hardwareId } });
+    },
+    async send() {
+      // Fail closed even if a caller bypasses disabled UI controls.
+      throw new Error(REMOTE_DISABLED_MESSAGE);
     },
   };
 }

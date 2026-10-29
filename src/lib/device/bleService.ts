@@ -4,6 +4,7 @@
 // up AND a status notification arrived recently.
 import { connectOyster, type BleLink, type BleStatus } from "./ble";
 import { automaticControlsAllowed } from "./commands";
+import { checkCloudRegistration } from "./cloud-registration.functions";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState, OutputKey } from "./types";
 
 /** Firmware emits status ~every 2 s; older than this counts as stale. */
@@ -90,6 +91,11 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
 
   return {
     kind: "ble",
+    async cloudRegistration() {
+      const hardwareId = link?.info.id;
+      if (!hardwareId) throw new Error("Connect over Bluetooth before checking cloud registration.");
+      return checkCloudRegistration({ data: { hardwareId } });
+    },
 
     /** Must be called from a user tap (browser requires a gesture for pairing). */
     async connect() {

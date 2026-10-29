@@ -17,3 +17,4 @@
 - Wi-Fi provisioning uses the context-owned live BLE service and retains that link; Wi-Fi success must not silently switch the device to cloud telemetry.
 - Service PIN verification and changes run in role-checked database functions against private salted hashes; all service output requests re-verify the PIN, rather than trusting an unlocked UI.
 - Service exit uses DeviceService ALL_OFF, with BLE confirmation only from a newer fresh notification reporting service_mode=false and STOPPED; ordinary BLE writes are sent, not acknowledged, and cloud commands stay unavailable until authenticated firmware delivery exists.
+- Cloud registration diagnostics use an authenticated server function with revalidated identity and explicit owner filters through DeviceService; they never forward tokens to the external device API or enable commands, because the external trust and delivery contract must first be verified.
