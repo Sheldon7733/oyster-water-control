@@ -114,6 +114,12 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
       notify();
     },
 
+    async provisionCloud(deviceId, deviceToken, onStep) {
+      if (!link?.connected) throw new Error("Connect over Bluetooth first.");
+      await link.sendCloudCredentials(deviceId, deviceToken, onStep);
+      notify();
+    },
+
     isConnected: () => !!link?.connected,
 
     onUpdate(cb) {
