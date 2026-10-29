@@ -2,7 +2,7 @@ import { useState } from "react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
-import { registerCloudDevice, type CloudProvisioningResult } from "@/lib/device/cloud";
+import { createCloudService, listCloudDevices, registerCloudDevice, rotateCloudDeviceToken, type CloudProvisioningResult } from "@/lib/device/cloud";
 import type { CloudRegistrationStatus } from "@/lib/device/cloud-registration";
 
 export function CloudRegistration() {
@@ -20,9 +20,28 @@ export function CloudRegistration() {
     if (!service?.cloudRegistration) return;
     setBusy(true); setError(""); setResult(null);
     try {
-      const current = await service.load();
-      const checked = await service.cloudRegistration();
-      setResult({ hardwareId: current.hardwareId, status: checked });
+      const hardwareId = snapshot?.hardwareId ?? (await service.load()).hardwareId;
+      const devices = await listCloudDevices();
+      const matching = devices.find((device) => device.hardware_id.toLowerCase() === hardwareId.toLowerCase());
+      if (!matching) {
+        setResult({
+          hardwareId,
+          status: {
+            identityVerified: true,
+            accountDevice: "not_registered",
+            externalRegistration: "unverified",
+            telemetry: "never_reported",
+            lastSeenAt: null,
+            remoteEnabled: false,
+            blockers: ["No device with this hardware ID is registered to the signed-in account. If this device was registered under this account, use token rotation only after confirming the correct account."],
+          },
+        });
+      } else {
+        const cloudService = createCloudService(matching.id);
+        const checked = await cloudService.cloudRegistration?.();
+        if (!checked) throw new Error("Cloud status verification is unavailable.");
+        setResult({ hardwareId, status: checked });
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not verify cloud registration. Remote commands remain disabled.");
     } finally { setBusy(false); }
@@ -40,7 +59,26 @@ export function CloudRegistration() {
         setProvisioned(true);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Cloud registration failed.");
+      const message = e instanceof Error ? e.message : "Cloud registration failed.";
+      setError(message.includes("already registered")
+        ? "This ESP32 is already registered. Use “Rotate token and provision” below instead of registering again."
+        : message);
+    } finally { setBusy(false); }
+  }
+
+  async function rotateAndProvision() {
+    if (!snapshot?.hardwareId || !stableHardwareId || !service?.provisionCloud) {
+      setError("Connect to this ESP32 over Bluetooth before rotating its token.");
+      return;
+    }
+    setBusy(true); setError(""); setProvisioning(null); setProvisioned(false); setProvisionStep("");
+    try {
+      const rotated = await rotateCloudDeviceToken(snapshot.hardwareId);
+      setProvisioning(rotated);
+      await service.provisionCloud(rotated.provisioning.device_id, rotated.provisioning.device_token, setProvisionStep);
+      setProvisioned(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Token rotation or Bluetooth provisioning failed. If rotation succeeded, retry provisioning with the displayed token.");
     } finally { setBusy(false); }
   }
 
@@ -70,6 +108,10 @@ export function CloudRegistration() {
       {!stableHardwareId && <p className="mt-3 rounded-md border p-3 text-sm text-muted-foreground">This unit is reporting a demo or non-unique ID. Update the ESP32 firmware so it reports a stable MAC-based ID (OYSTER-ESP32- followed by hexadecimal characters) before registering it.</p>}
       <Button variant="outline" className="mt-3 w-full" disabled={busy || !service?.cloudRegistration || !snapshot?.hardwareId || snapshot.hardwareId === "—"} onClick={check}><RefreshCw className="mr-2 h-4 w-4" />{busy ? "Checking…" : "Check cloud registration"}</Button>
       <Button className="mt-2 w-full" disabled={busy || !stableHardwareId || !!provisioning} onClick={register}><ShieldCheck className="mr-2 h-4 w-4" />{busy ? "Registering…" : "Register this ESP32 for cloud"}</Button>
+      <Button variant="outline" className="mt-2 w-full" disabled={busy || !stableHardwareId || !service?.provisionCloud} onClick={rotateAndProvision}>
+        {busy ? "Working…" : "Rotate token and provision"}
+      </Button>
+      {!service?.provisionCloud && <p className="mt-2 text-xs text-muted-foreground">Connect to the ESP32 over Bluetooth before rotating and provisioning its cloud token.</p>}
       {provisioning && <div className="mt-3 rounded-md border p-3 text-sm">
         <p className="font-semibold">{provisioned ? "Device registered and credentials saved over Bluetooth." : "Device registered. Firmware provisioning is still required."}</p>
         {provisionStep && <p className="mt-2 text-xs text-muted-foreground">{provisionStep}</p>}
