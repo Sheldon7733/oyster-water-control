@@ -1,15 +1,19 @@
 import { useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
+import { registerCloudDevice, type CloudProvisioningResult } from "@/lib/device/cloud";
 import type { CloudRegistrationStatus } from "@/lib/device/cloud-registration";
 
 export function CloudRegistration() {
   const { service, snapshot, isDemo } = useDevice();
   const [result, setResult] = useState<{ hardwareId: string; status: CloudRegistrationStatus } | null>(null);
+  const [provisioning, setProvisioning] = useState<CloudProvisioningResult | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const status = result?.hardwareId === snapshot?.hardwareId ? result?.status : null;
+  const stableHardwareId = !!snapshot?.hardwareId && /^OYSTER-ESP32-[A-Fa-f0-9]{6,16}$/.test(snapshot.hardwareId);
+
   async function check() {
     if (!service?.cloudRegistration) return;
     setBusy(true); setError(""); setResult(null);
@@ -17,23 +21,46 @@ export function CloudRegistration() {
       const current = await service.load();
       const checked = await service.cloudRegistration();
       setResult({ hardwareId: current.hardwareId, status: checked });
-    } catch {
-      setError("Could not verify cloud registration. Sign in again or retry. Remote commands remain disabled.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not verify cloud registration. Remote commands remain disabled.");
     } finally { setBusy(false); }
   }
+
+  async function register() {
+    if (!snapshot?.hardwareId || !stableHardwareId) return;
+    setBusy(true); setError(""); setProvisioning(null);
+    try {
+      const created = await registerCloudDevice(snapshot.hardwareId, snapshot.name || "OYSTER-ESP32");
+      setProvisioning(created);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Cloud registration failed.");
+    } finally { setBusy(false); }
+  }
+
   return <section className="mt-5 border-t pt-4" aria-label="Cloud registration">
     <h2 className="font-bold text-primary">Cloud registration</h2>
-    <p className="mt-2 text-sm text-muted-foreground">Remote control disabled. Wi-Fi association and an account device record do not confirm external device registration.</p>
+    <p className="mt-2 text-sm text-muted-foreground">Remote control stays disabled until the device is securely provisioned and fresh telemetry is verified.</p>
     {isDemo ? <p className="mt-2 text-sm text-muted-foreground">Simulated unit — no cloud registration.</p> : <>
       <dl className="mt-3 space-y-2 text-sm">
         <div><dt className="text-muted-foreground">Account verification</dt><dd>{status?.identityVerified ? "Verified on the server" : "Not checked"}</dd></div>
         <div><dt className="text-muted-foreground">Device in your account</dt><dd>{status ? status.accountDevice === "registered" ? "Registered account record" : "No matching account record" : "Not checked"}</dd></div>
-        <div><dt className="text-muted-foreground">External registration</dt><dd>Not verified</dd></div>
-        <div><dt className="text-muted-foreground">Account cloud telemetry</dt><dd>{status ? status.telemetry === "live" ? "Recent report — delivery still unverified" : status.telemetry === "stale" ? "Last report is stale" : "No device reports" : "Not checked"}</dd></div>
+        <div><dt className="text-muted-foreground">External registration</dt><dd>{provisioning ? "Registered — firmware provisioning required" : "Not verified"}</dd></div>
+        <div><dt className="text-muted-foreground">Telemetry</dt><dd>{status ? status.telemetry === "live" ? "Recent report — firmware delivery still needs verification" : status.telemetry === "stale" ? "Last report is stale" : "No device reports" : "Not checked"}</dd></div>
         {status?.lastSeenAt && <div><dt className="text-muted-foreground">Last report</dt><dd>{new Date(status.lastSeenAt).toLocaleString()}</dd></div>}
       </dl>
       {status && <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted-foreground">{status.blockers.map(b => <li key={b}>{b}</li>)}</ul>}
-      <Button variant="outline" className="mt-3 w-full" disabled={busy || !service?.cloudRegistration || !snapshot?.hardwareId || snapshot.hardwareId === "—"} onClick={check}><RefreshCw />{busy ? "Checking…" : "Check cloud registration"}</Button>
+      {!stableHardwareId && <p className="mt-3 rounded-md border p-3 text-sm text-muted-foreground">This unit is reporting a demo or non-unique ID. Update the ESP32 firmware so it reports a stable MAC-based ID (OYSTER-ESP32- followed by hexadecimal characters) before registering it.</p>}
+      <Button variant="outline" className="mt-3 w-full" disabled={busy || !service?.cloudRegistration || !snapshot?.hardwareId || snapshot.hardwareId === "—"} onClick={check}><RefreshCw className="mr-2 h-4 w-4" />{busy ? "Checking…" : "Check cloud registration"}</Button>
+      <Button className="mt-2 w-full" disabled={busy || !stableHardwareId || !!provisioning} onClick={register}><ShieldCheck className="mr-2 h-4 w-4" />{busy ? "Registering…" : "Register this ESP32 for cloud"}</Button>
+      {provisioning && <div className="mt-3 rounded-md border p-3 text-sm">
+        <p className="font-semibold">Device registered. Save these values now.</p>
+        <p className="mt-2 text-xs text-muted-foreground">The device token is shown only once. Keep it private and never commit it to GitHub.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Device UUID</p><code className="block break-all select-all">{provisioning.provisioning.device_id}</code>
+        <p className="mt-3 text-xs text-muted-foreground">Device token</p><code className="block break-all select-all">{provisioning.provisioning.device_token}</code>
+        <p className="mt-3 text-xs text-muted-foreground">API endpoint</p><code className="block break-all select-all">{provisioning.provisioning.endpoint}</code>
+        <p className="mt-3 text-xs text-muted-foreground">Next: configure these in the firmware and flash it once. Remote control will remain blocked until fresh telemetry is received.</p>
+      </div>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </>}
   </section>;
