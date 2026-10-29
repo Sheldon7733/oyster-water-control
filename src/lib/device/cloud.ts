@@ -1,24 +1,55 @@
-// Cloud path: reads ESP32-reported state and queues commands for authenticated devices.
+// Cloud service uses the separate OYSTER device API. User identity is verified
+// server-side by the API against the existing Lovable Cloud auth project.
 import { supabase } from "@/integrations/supabase/client";
 import { connectionFromLastSeen } from "./commands";
 import { REMOTE_DISABLED_MESSAGE } from "./cloud-registration";
-import { checkCloudRegistration } from "./cloud-registration.functions";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState } from "./types";
+
+const DEVICE_API = "https://puxbbdjwlnnxuniwnzjr.supabase.co/functions/v1/oyster-device";
+const DEVICE_API_KEY = "sb_publishable_B_1voRAUTz6f_m-5QX51ng_c6uDMgLB";
+
+async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const { data, error } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (error || !token) throw new Error("Sign in again to access cloud device controls.");
+  const response = await fetch(`${DEVICE_API}/${path}`, {
+    ...init,
+    headers: {
+      apikey: DEVICE_API_KEY,
+      Authorization: `Bearer ${token}`,
+      "x-oyster-app-apikey": supabase.supabaseKey,
+      "Content-Type": "application/json",
+      ...(init.headers ?? {}),
+    },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message = typeof body?.error === "string" ? body.error : "Cloud device request failed.";
+    throw new Error(message);
+  }
+  return body as T;
+}
+
+type CloudStatusResponse = {
+  device: {
+    id: string; name: string; hardware_id: string; firmware_version: string | null;
+    wifi_ssid: string | null; eo_smps_enabled: boolean;
+  };
+  status: {
+    state: string; runtime_seconds: number; outputs: Record<string, boolean>;
+    last_seen_at: string | null;
+  } | null;
+  alarms: Array<{ id: string; code: string; severity: string; message: string; active: boolean; raised_at: string; cleared_at: string | null }>;
+  commands: Array<{ id: string; command: string; payload: unknown; status: string; created_at: string; expires_at: string; device_message: string | null }>;
+};
 
 export function createCloudService(deviceId: string): DeviceService {
   return {
     kind: "cloud",
     async load(): Promise<DeviceSnapshot> {
-      const [dev, status, alarms, cmds] = await Promise.all([
-        supabase.from("devices").select("*").eq("id", deviceId).single(),
-        supabase.from("device_status").select("*").eq("device_id", deviceId).maybeSingle(),
-        supabase.from("alarms").select("*").eq("device_id", deviceId).order("raised_at", { ascending: false }).limit(50),
-        supabase.from("commands").select("*").eq("device_id", deviceId).order("created_at", { ascending: false }).limit(30),
-      ]);
-      if (dev.error) throw new Error(dev.error.message);
-      if (status.error || alarms.error || cmds.error) throw new Error("Cloud reports could not be loaded. Remote commands remain disabled.");
-      const d = dev.data;
-      const st = status.data;
+      const result = await appApi<CloudStatusResponse>(`app-status?device_id=${encodeURIComponent(deviceId)}`);
+      const d = result.device;
+      const st = result.status;
       const connection = connectionFromLastSeen(st?.last_seen_at ?? null);
       return {
         name: d.name,
@@ -31,37 +62,54 @@ export function createCloudService(deviceId: string): DeviceService {
         lastSeenAt: st?.last_seen_at ?? null,
         reportedOutputs: (st?.outputs as DeviceSnapshot["reportedOutputs"]) ?? {},
         eoSmpsEnabled: d.eo_smps_enabled,
-        alarms: (alarms.data ?? []).map((a): Alarm => ({
-          id: a.id,
-          code: a.code,
-          severity: a.severity as Alarm["severity"],
-          message: a.message,
-          active: a.active,
-          raisedAt: a.raised_at,
-          clearedAt: a.cleared_at,
+        alarms: (result.alarms ?? []).map((a): Alarm => ({
+          id: a.id, code: a.code, severity: a.severity as Alarm["severity"],
+          message: a.message, active: a.active, raisedAt: a.raised_at, clearedAt: a.cleared_at,
         })),
-        commands: (cmds.data ?? []).map(toCommand),
+        commands: (result.commands ?? []).map(toCommand),
       };
     },
     async cloudRegistration() {
-      const current = await this.load();
-      return checkCloudRegistration({ data: { hardwareId: current.hardwareId } });
+      try {
+        const current = await this.load();
+        const telemetry = current.connection === "online" ? "live" : current.lastSeenAt ? "stale" : "never_reported";
+        return {
+          identityVerified: true,
+          accountDevice: "registered" as const,
+          externalRegistration: "unverified" as const,
+          telemetry,
+          lastSeenAt: current.lastSeenAt,
+          remoteEnabled: false as const,
+          blockers: current.connection === "online"
+            ? ["Firmware command polling and acknowledgements still need bench verification."]
+            : ["ESP32 telemetry is not fresh; remote commands remain disabled."],
+        };
+      } catch (error) {
+        return {
+          identityVerified: true,
+          accountDevice: "not_registered" as const,
+          externalRegistration: "unverified" as const,
+          telemetry: "never_reported" as const,
+          lastSeenAt: null,
+          remoteEnabled: false as const,
+          blockers: [error instanceof Error ? error.message : "Cloud device registration has not been verified."],
+        };
+      }
     },
-    async send() {
-      // Fail closed even if a caller bypasses disabled UI controls.
-      throw new Error(REMOTE_DISABLED_MESSAGE);
+    async send(command, payload = {}) {
+      // Fail closed unless the server confirms fresh telemetry and ownership.
+      const result = await appApi<{ command: Parameters<typeof toCommand>[0] }>(
+        `app-commands?device_id=${encodeURIComponent(deviceId)}`,
+        { method: "POST", body: JSON.stringify({ command, payload }) },
+      );
+      return toCommand(result.command);
     },
   };
 }
 
 function toCommand(c: {
-  id: string;
-  command: string;
-  payload: unknown;
-  status: string;
-  created_at: string;
-  expires_at: string;
-  device_message: string | null;
+  id: string; command: string; payload: unknown; status: string;
+  created_at: string; expires_at: string; device_message: string | null;
 }): DeviceCommand {
   return {
     id: c.id,
