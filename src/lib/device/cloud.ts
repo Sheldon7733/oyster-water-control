@@ -121,3 +121,15 @@ function toCommand(c: {
     deviceMessage: c.device_message,
   };
 }
+
+export interface CloudProvisioningResult {
+  device: { id: string; name: string; hardware_id: string };
+  provisioning: { device_id: string; device_token: string; endpoint: string; note: string };
+}
+
+export async function registerCloudDevice(hardwareId: string, name = "OYSTER-ESP32"): Promise<CloudProvisioningResult> {
+  return appApi<CloudProvisioningResult>("app-devices", {
+    method: "POST",
+    body: JSON.stringify({ hardware_id: hardwareId, name }),
+  });
+}
