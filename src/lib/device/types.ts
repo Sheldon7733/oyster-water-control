@@ -75,6 +75,8 @@ export interface DeviceService {
   /** BLE only: open the Bluetooth link. Must be triggered by a user tap. */
   connect?(): Promise<void>;
   provisionWifi?(ssid: string, password: string, onStep: (message: string) => void): Promise<void>;
+  /** BLE only: securely provision the registered cloud device UUID and token into ESP32 NVS. */
+  provisionCloud?(deviceId: string, deviceToken: string, onStep: (message: string) => void): Promise<void>;
   /** BLE only: called when live status arrives or the link drops. Returns an unsubscribe. */
   onUpdate?(cb: () => void): () => void;
   /** Server-verified diagnostic only; never enables control from registration alone. */
