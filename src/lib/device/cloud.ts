@@ -133,3 +133,15 @@ export async function registerCloudDevice(hardwareId: string, name = "OYSTER-ESP
     body: JSON.stringify({ hardware_id: hardwareId, name }),
   });
 }
+
+export async function rotateCloudDeviceToken(hardwareId: string): Promise<CloudProvisioningResult> {
+  return appApi<CloudProvisioningResult>("app-rotate-token", {
+    method: "POST",
+    body: JSON.stringify({ hardware_id: hardwareId }),
+  });
+}
+
+export async function listCloudDevices(): Promise<Array<{ id: string; name: string; hardware_id: string }>> {
+  const result = await appApi<{ devices: Array<{ id: string; name: string; hardware_id: string }> }>("app-devices");
+  return result.devices ?? [];
+}
