@@ -8,7 +8,7 @@ import { CloudRegistration } from "@/components/oyster/CloudRegistration";
 
 
 export const Route = createFileRoute("/_authenticated/settings")({
-  head: () => ({ meta: [{ title: "Settings — OYSTER" }, { name: "description", content: "Device information and setup." }] }),
+  head: () => ({ meta: [{ title: "Settings — OYSTER" }, { name: "description", content: "Device information, cloud registration and setup." }, { property: "og:title", content: "Settings — OYSTER" }, { property: "og:description", content: "Device information, cloud registration and setup." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Settings,
 });
 

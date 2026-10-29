@@ -4,7 +4,7 @@ import { AlarmRow } from "@/components/oyster/bits";
 import { useDevice } from "@/lib/device/context";
 
 export const Route = createFileRoute("/_authenticated/alerts")({
-  head: () => ({ meta: [{ title: "Alerts — OYSTER" }, { name: "description", content: "Active and past OYSTER alarms." }] }),
+  head: () => ({ meta: [{ title: "Alerts — OYSTER" }, { name: "description", content: "Active and past OYSTER alarms." }, { property: "og:title", content: "Alerts — OYSTER" }, { property: "og:description", content: "Active and past OYSTER alarms." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Alerts,
 });
 

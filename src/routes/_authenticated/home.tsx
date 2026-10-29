@@ -10,7 +10,7 @@ import { automaticControlsAllowed, deviceMode, effectiveStatus, formatRuntime } 
 import type { CommandKind } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/home")({
-  head: () => ({ meta: [{ title: "Home — OYSTER" }, { name: "description", content: "OYSTER unit status and controls." }] }),
+  head: () => ({ meta: [{ title: "Home — OYSTER" }, { name: "description", content: "OYSTER unit status and controls." }, { property: "og:title", content: "Home — OYSTER" }, { property: "og:description", content: "OYSTER unit status and controls." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Home,
 });
 

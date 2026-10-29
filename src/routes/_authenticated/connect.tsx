@@ -10,7 +10,7 @@ import { useDevice } from "@/lib/device/context";
 
 
 export const Route = createFileRoute("/_authenticated/connect")({
-  head: () => ({ meta: [{ title: "Connect device — OYSTER" }, { name: "description", content: "Pair your OYSTER unit and set up Wi-Fi." }] }),
+  head: () => ({ meta: [{ title: "Connect device — OYSTER" }, { name: "description", content: "Pair your OYSTER unit and set up Wi-Fi." }, { property: "og:title", content: "Connect device — OYSTER" }, { property: "og:description", content: "Pair your OYSTER unit and set up Wi-Fi." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Connect,
 });
 

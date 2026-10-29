@@ -2,6 +2,8 @@ import { expect, it, vi } from "vitest";
 import { createCloudService } from "./cloud";
 import { supabase } from "@/integrations/supabase/client";
 
+vi.mock("@/integrations/supabase/client", () => ({ supabase: { from: vi.fn() } }));
+
 it("does not queue remote commands for firmware without cloud command delivery", async () => {
   const service = createCloudService("not-a-real-device");
   await expect(service.send("START")).rejects.toThrow("Remote control is not enabled");

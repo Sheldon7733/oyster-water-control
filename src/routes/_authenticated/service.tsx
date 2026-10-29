@@ -11,7 +11,7 @@ import { ServiceExit } from "@/components/oyster/ServiceExit";
 import { OUTPUTS, type OutputKey } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/service")({
-  head: () => ({ meta: [{ title: "Service Mode — OYSTER" }, { name: "description", content: "Technician output controls." }] }),
+  head: () => ({ meta: [{ title: "Service Mode — OYSTER" }, { name: "description", content: "Technician output controls." }, { property: "og:title", content: "Service Mode — OYSTER" }, { property: "og:description", content: "Technician output controls." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Service,
 });
 

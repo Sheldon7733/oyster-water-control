@@ -1,5 +1,35 @@
 # OYSTER Wi-Fi and remote-control status
 
+## Verified integration review — 29 October 2026
+
+The external endpoint provided by the user is deployed and responding. Read-only unauthenticated probes of `/commands` and `/telemetry` returned HTTP 401 `Device credentials required`. The base, `/health`, `/status`, and GET `/register` returned HTTP 404 `Unknown endpoint`. This proves device authentication is required on those two paths, not their schemas, supported methods, app-registration contract, ownership mapping or command acknowledgement semantics. No external function source exists in this checkout. No commands, registrations or telemetry were created during these checks.
+
+The managed Lovable Cloud account was successfully restored in the actual preview. A new authenticated server function revalidated the user's identity with Auth, looked up the hardware ID using explicit owner filtering and RLS, and read the matching account's last report. The signed-in Settings check returned an existing account record with **no device reports**. The external project was not used for sign-in; generated connection files were not changed. Remote commands remain disabled both in the UI and inside `createCloudService.send`, including STOP, ALL_OFF and SET_OUTPUT. The previous implementation could still insert commands if called outside its disabled buttons; this is now fail-closed. There is no external forwarding bridge or new external deployment.
+
+### Exact missing setup before a forwarding bridge can be written
+1. Supply the deployed `oyster-device` function source or an authoritative contract: app-side registration/status/queue endpoints, HTTP methods, request/response JSON, error meanings, trusted caller authentication, command IDs and acknowledgement semantics. The device-only 401 response is not an app API specification.
+2. Define the server trust mechanism: either an external API restricted bridge credential stored in Project Settings → Secrets, with its documented header/environment name, or explicit external verification of managed Lovable Cloud user tokens against a pinned issuer. No working bridge credential or trust contract was supplied; no credential name is invented or configured by this pass. Never use a device's credential in browser code, never forward tokens to an unverified endpoint, and do not move account auth.
+3. Establish a durable verified mapping of managed account owner + account device ID to external device ID. Merely matching a user-supplied hardware ID is not proof of possession. Registration needs a secure device claim/provisioning method, uniqueness and revocation rules. Keep server device credentials private.
+4. Verify matching firmware posts authentic telemetry, polls only eligible unexpired commands, acknowledges execution/rejection, rejects replay and independently enforces E-stop, STOP priority and output interlocks. Registering an account record or joining Wi-Fi is insufficient.
+
+### Live managed database review (unchanged)
+- RLS owner-scopes devices, status, alarms and command reads. Command inserts require the authenticated owner as `requested_by`; SET_OUTPUT additionally requires the protected technician role.
+- `prepare_command` overwrites client timestamps, assigns exactly 60 seconds, and supersedes queued START/CLEAN when STOP is inserted. EO SMPS ON is rejected when the stored device configuration is disabled; changing that configuration requires technician role. Firmware delivery/expiry and interlocks are still not proven by these database rules.
+- The live command constraint permits START/STOP/CLEAN/SET_OUTPUT but **not ALL_OFF**. Remote service exit must stay disabled until the intended external command contract and database support are aligned. No migration or RLS change was made.
+- The current payload trigger checks output membership and required keys but is not a replacement for strict bridge boolean validation and role/PIN verification. No forwarding bridge may trust frontend values or UI unlock state.
+- This review cannot establish the external project's RLS or ownership rules without its source/schema export; managed database findings do not apply automatically to the external device project.
+
+### Preview verification
+Signed-in Settings → Check cloud registration completed with server-verified identity, registered account record, no reports and external registration unverified. Home Start/Stop remained disabled. Desktop and phone-width checks showed no page errors or horizontal overflow. BLE regression tests cover freshness, command strings and ALL_OFF confirmation; no physical device was tested. The app was not published, and the external device API was not redeployed.
+
+### Exact files changed in this pass
+- `src/lib/device/cloud-registration.ts`, `cloud-registration.functions.ts`, `cloud-registration.test.ts`: typed fail-closed registration diagnostic, authenticated owner-scoped check, freshness tests.
+- `src/components/oyster/CloudRegistration.tsx`: Settings registration, reports and errors.
+- `src/lib/device/types.ts`, `cloud.ts`, `cloud.test.ts`, `bleService.ts`: interface diagnostic for cloud/BLE; cloud command guard and regression coverage. BLE wire behavior is unchanged.
+- `src/components/oyster/AppShell.tsx`, `src/routes/_authenticated/settings.tsx`: explicit remote-disabled badge and registration section.
+- `src/routes/_authenticated/{home,service,connect,alerts}.tsx`, `src/routes/{index,auth}.tsx`: complete page-specific sharing metadata, without auth changes.
+- `AGENTS.md`, `roadmap.md`, `WIFI_REMOTE_CONTROL_STATUS.md`: architectural rule, outstanding blockers and this review.
+
 ## What currently works in the app code
 - BLE discovery and pairing in a compatible secure browser.
 - Reads device info and listens for status notifications on the OYSTER BLE service.
@@ -11,7 +41,7 @@
 ## What is not yet proven / not complete
 - Wi-Fi association is not the same as remote control.
 - The project README explicitly requires a device-authenticated endpoint for ESP32 status/alarms, pending command retrieval, and acknowledgements. Matching ESP32 firmware must implement it.
-- No working deployed endpoint, per-device secret provisioning flow, or verified ESP32 cloud polling/acknowledgement path is included in this repository snapshot.
+- No external endpoint source, per-device secret provisioning flow, or verified ESP32 cloud polling/acknowledgement path is included in this repository snapshot. The provided deployed endpoint responded to probes as documented above.
 - The browser app cannot safely control hardware over Wi-Fi merely because the ESP32 has an IP address.
 - PIN `1234` is a first-credential default only; it does not override a previously saved PIN or missing technician role.
 
