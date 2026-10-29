@@ -54,6 +54,7 @@ export interface BleLink {
   onStatus(cb: (s: BleStatus) => void): void;
   onDisconnect(cb: () => void): void;
   sendWifi(ssid: string, password: string, onStep: (msg: string) => void): Promise<void>;
+  sendCloudCredentials(deviceId: string, deviceToken: string, onStep: (msg: string) => void): Promise<void>;
   sendCommand(cmd: string): Promise<void>;
   disconnect(): void;
 }
@@ -113,6 +114,39 @@ export async function connectOyster(): Promise<BleLink> {
       async sendCommand(cmd) {
         if (!device.gatt?.connected) throw new Error("Bluetooth is disconnected from the unit.");
         await commandChar.writeValue(enc.encode(cmd));
+      },
+      async sendCloudCredentials(deviceId, deviceToken, onStep) {
+        if (!device.gatt?.connected) throw new Error("Connect over Bluetooth before provisioning cloud credentials.");
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(deviceId)) {
+          throw new Error("The cloud device UUID is invalid.");
+        }
+        if (!/^[0-9a-f]{64}$/i.test(deviceToken)) throw new Error("The device token format is invalid.");
+        const wifiChar = await service.getCharacteristic(WIFI_CHAR_UUID);
+        let callback: ((j: any) => void) | undefined;
+        let disconnected: (() => void) | undefined;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const result = new Promise<void>((resolve, reject) => {
+          timer = setTimeout(() => reject(new Error("The ESP32 did not confirm saving cloud credentials within 15 seconds.")), 15000);
+          callback = (j) => {
+            if (j.cloud === "configured" && j.cloud_configured === true) resolve();
+            if (j.wifi === "failed" || j.cloud === "failed") reject(new Error(j.reason ?? "ESP32 rejected cloud credentials."));
+          };
+          disconnected = () => reject(new Error("Bluetooth disconnected during cloud provisioning."));
+          messageCbs.add(callback);
+          device.addEventListener("gattserverdisconnected", disconnected);
+        });
+        try {
+          onStep("Sending device credentials over Bluetooth…");
+          await Promise.all([
+            wifiChar.writeValue(enc.encode(JSON.stringify({ cloud_device_id: deviceId, cloud_device_token: deviceToken }))),
+            result,
+          ]);
+          onStep("ESP32 saved cloud credentials securely.");
+        } finally {
+          clearTimeout(timer);
+          if (callback) messageCbs.delete(callback);
+          if (disconnected) device.removeEventListener("gattserverdisconnected", disconnected);
+        }
       },
       async sendWifi(ssid, password, onStep) {
         if (!device.gatt?.connected) throw new Error("Bluetooth is disconnected from the unit.");
