@@ -6,7 +6,8 @@ import { AppShell, Card } from "@/components/oyster/AppShell";
 import { AlarmRow, StateBadge } from "@/components/oyster/bits";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
-import { automaticControlsAllowed, deviceMode, effectiveStatus, formatRuntime } from "@/lib/device/commands";
+import { automaticControlsAllowed, cloudCommandAllowed, deviceMode, effectiveStatus, formatRuntime } from "@/lib/device/commands";
+import { REMOTE_DISABLED_MESSAGE } from "@/lib/device/cloud-registration";
 import type { CommandKind } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/home")({
@@ -61,6 +62,8 @@ function Home() {
   const online = s?.connection === "online";
   const mode = deviceMode(s);
   const autoAllowed = service.kind !== "cloud" && automaticControlsAllowed(s);
+  const startAllowed = service.kind === "cloud" ? cloudCommandAllowed(s, "START") : autoAllowed;
+  const cleanAllowed = service.kind === "cloud" ? cloudCommandAllowed(s, "CLEAN") : autoAllowed;
   const last = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
 
   const connectionText = online
@@ -91,7 +94,7 @@ function Home() {
       <Card className="text-center">
         <p className="text-sm text-muted-foreground">{s?.name ?? "Loading…"}</p>
         <div className="my-4">{s && <StateBadge state={s.state} />}</div>
-        <p className="text-sm font-semibold text-primary">Mode: {mode}{isDemo ? " (simulated)" : ""}</p>
+        {service.kind !== "cloud" && <p className="text-sm font-semibold text-primary">Mode: {mode}{isDemo ? " (simulated)" : ""}</p>}
         <p className="font-display text-4xl font-bold text-primary">{formatRuntime(s?.runtimeSeconds ?? 0)}</p>
         <p className="text-xs text-muted-foreground">{online ? "Runtime" : "Last reported runtime"}</p>
         {s?.rawState && <p className="mt-1 text-xs text-muted-foreground">{s.rawState.replaceAll("_", " ")}</p>}
@@ -99,15 +102,16 @@ function Home() {
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <Button size="lg" onClick={() => send("START")} disabled={!autoAllowed || !!busy}><Play />Start</Button>
-        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={service.kind === "cloud" || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />Stop</Button>
-        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!autoAllowed || !!busy}><Sparkles />Clean</Button>
+        <Button size="lg" onClick={() => send("START")} disabled={!startAllowed || !!busy}><Play />Start</Button>
+        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(service.kind === "cloud" && !online) || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />Stop</Button>
+        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!cleanAllowed || !!busy}><Sparkles />Clean</Button>
       </div>
-      {mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
-      {service.kind === "cloud" && <p className="mt-2 text-sm text-muted-foreground">Remote control is not enabled for this firmware. Use Bluetooth near the unit.</p>}
+      {service.kind !== "cloud" && mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
+      {service.kind === "cloud" && !online && <p className="mt-2 text-sm text-muted-foreground">{REMOTE_DISABLED_MESSAGE}</p>}
       {last && (
         <p className="mt-2 text-center text-xs text-muted-foreground">
           Last command: {last.command} — {effectiveStatus(last)}
+          {effectiveStatus(last) === "rejected" && last.deviceMessage && <span className="block text-destructive">{last.deviceMessage}</span>}
         </p>
       )}
       <p className="mt-1 text-center text-[11px] text-muted-foreground">

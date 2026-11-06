@@ -1,4 +1,5 @@
 # OYSTER updates
+- [ ] Enable only fresh-telemetry cloud START/STOP/CLEAN, update truthful status messages, and verify focused tests without deployment or hardware claims.
 - [x] Verify managed identity on the server and probe external API without sending secrets or commands.
 - [x] Add truthful cloud registration/status errors, fail-closed commands, review live ownership/safety, and verify signed-in preview/tests.
 - [ ] Enable external forwarding only after deployed API source/contract, server trust credential/configuration, verified account-device mapping and real firmware delivery are supplied.

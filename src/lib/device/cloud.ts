@@ -1,7 +1,7 @@
 // Cloud service uses the separate OYSTER device API. User identity is verified
 // server-side by the API against the existing Lovable Cloud auth project.
 import { supabase } from "@/integrations/supabase/client";
-import { connectionFromLastSeen } from "./commands";
+import { cloudCommandAllowed, connectionFromLastSeen } from "./commands";
 import { REMOTE_DISABLED_MESSAGE } from "./cloud-registration";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState } from "./types";
 
@@ -17,7 +17,7 @@ async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: {
       apikey: DEVICE_API_KEY,
       Authorization: `Bearer ${token}`,
-      "x-oyster-app-apikey": supabase.supabaseKey,
+      "x-oyster-app-apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
       "Content-Type": "application/json",
       ...(init.headers ?? {}),
     },
@@ -79,10 +79,10 @@ export function createCloudService(deviceId: string): DeviceService {
           externalRegistration: "unverified" as const,
           telemetry,
           lastSeenAt: current.lastSeenAt,
-          remoteEnabled: false as const,
+          remoteEnabled: telemetry === "live",
           blockers: current.connection === "online"
-            ? ["Firmware command polling and acknowledgements still need bench verification."]
-            : ["ESP32 telemetry is not fresh; remote commands remain disabled."],
+            ? ["Test the first remote command with actuator power isolated."]
+            : [REMOTE_DISABLED_MESSAGE],
         };
       } catch (error) {
         return {
@@ -97,6 +97,14 @@ export function createCloudService(deviceId: string): DeviceService {
       }
     },
     async send(command, payload = {}) {
+      if (command !== "START" && command !== "STOP" && command !== "CLEAN") {
+        throw new Error("Manual outputs and Service Mode are only available over Bluetooth near the unit");
+      }
+      const current = await this.load();
+      if (current.connection !== "online") throw new Error(REMOTE_DISABLED_MESSAGE);
+      if (!cloudCommandAllowed(current, command)) {
+        throw new Error("Start and Clean require READY status and no pending command of the same kind.");
+      }
       // Fail closed unless the server confirms fresh telemetry and ownership.
       const result = await appApi<{ command: Parameters<typeof toCommand>[0] }>(
         `app-commands?device_id=${encodeURIComponent(deviceId)}`,

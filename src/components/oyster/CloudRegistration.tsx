@@ -95,13 +95,13 @@ export function CloudRegistration() {
 
   return <section className="mt-5 border-t pt-4" aria-label="Cloud registration">
     <h2 className="font-bold text-primary">Cloud registration</h2>
-    <p className="mt-2 text-sm text-muted-foreground">Remote control stays disabled until the device is securely provisioned and fresh telemetry is verified.</p>
+    <p className="mt-2 text-sm text-muted-foreground">{status?.remoteEnabled ? "Remote Start, Stop and Clean enabled — fresh telemetry verified." : "Remote control is unavailable until fresh device telemetry is verified."}</p>
     {isDemo ? <p className="mt-2 text-sm text-muted-foreground">Simulated unit — no cloud registration.</p> : <>
       <dl className="mt-3 space-y-2 text-sm">
         <div><dt className="text-muted-foreground">Account verification</dt><dd>{status?.identityVerified ? "Verified on the server" : "Not checked"}</dd></div>
         <div><dt className="text-muted-foreground">Device in your account</dt><dd>{status ? status.accountDevice === "registered" ? "Registered account record" : "No matching account record" : "Not checked"}</dd></div>
         <div><dt className="text-muted-foreground">External registration</dt><dd>{provisioned ? "Credentials provisioned over Bluetooth — awaiting telemetry" : provisioning ? "Registered — firmware provisioning required" : "Not verified"}</dd></div>
-        <div><dt className="text-muted-foreground">Telemetry</dt><dd>{status ? status.telemetry === "live" ? "Recent report — firmware delivery still needs verification" : status.telemetry === "stale" ? "Last report is stale" : "No device reports" : "Not checked"}</dd></div>
+        <div><dt className="text-muted-foreground">Telemetry</dt><dd>{status ? status.telemetry === "live" ? "Recent device report" : status.telemetry === "stale" ? "Last report is stale" : "No device reports" : "Not checked"}</dd></div>
         {status?.lastSeenAt && <div><dt className="text-muted-foreground">Last report</dt><dd>{new Date(status.lastSeenAt).toLocaleString()}</dd></div>}
       </dl>
       {status && <ul className="mt-3 list-disc space-y-1 pl-4 text-xs text-muted-foreground">{status.blockers.map(b => <li key={b}>{b}</li>)}</ul>}
@@ -120,7 +120,7 @@ export function CloudRegistration() {
         <p className="mt-3 text-xs text-muted-foreground">Device token</p><code className="block break-all select-all">{provisioning.provisioning.device_token}</code>
         <p className="mt-3 text-xs text-muted-foreground">API endpoint</p><code className="block break-all select-all">{provisioning.provisioning.endpoint}</code>
         {service?.provisionCloud && !provisioned && <Button variant="outline" className="mt-3 w-full" disabled={busy} onClick={provisionNow}>Send credentials to ESP32 over Bluetooth</Button>}
-        <p className="mt-3 text-xs text-muted-foreground">Remote control remains blocked until the firmware has a trusted TLS CA and fresh telemetry is received.</p>
+        <p className="mt-3 text-xs text-muted-foreground">{status?.remoteEnabled ? "Remote Start, Stop and Clean enabled. Test the first remote command with actuator power isolated." : "Remote control remains unavailable until fresh telemetry is received."}</p>
       </div>}
       {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
     </>}
