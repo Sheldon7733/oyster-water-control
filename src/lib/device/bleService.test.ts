@@ -9,7 +9,7 @@ function fixture(serviceMode: boolean | null = true) {
   const status: BleStatus = { deviceId: "ESP32", state: "STOPPED", runtimeSeconds: 0, wifiConnected: true, ip: "192.168.1.2", polymerLow: false, settlingTankHigh: false, serviceMode, receivedAt: Date.now() };
   let listener: ((s: BleStatus) => void) | undefined;
   const writes: string[] = [];
-  const link: BleLink = { info: { id: "ESP32" }, get connected() { return connected; }, get lastStatus() { return status; }, statusIssue: null, onStatus(cb) { listener = cb; }, onDisconnect: vi.fn(), sendCommand: async cmd => { writes.push(cmd); }, sendWifi: vi.fn(), disconnect() { connected = false; } };
+  const link: BleLink = { info: { id: "ESP32" }, get connected() { return connected; }, get lastStatus() { return status; }, statusIssue: null, onStatus(cb) { listener = cb; }, onDisconnect: vi.fn(), sendCommand: async cmd => { writes.push(cmd); }, sendWifi: vi.fn(), sendCloudCredentials: vi.fn(), disconnect() { connected = false; } };
   return { service: createBleService(async () => link), status, writes, update(mode: boolean, state = "STOPPED") { status.serviceMode = mode; status.state = state; status.receivedAt = Date.now(); listener?.(status); }, disconnect: () => link.disconnect() };
 }
 
@@ -82,7 +82,7 @@ describe("live BLE source of truth", () => {
   it("uses recent BLE status even without Wi-Fi, then distinguishes stale and disconnected links", async () => {
     let connected = true;
     const status: BleStatus = { deviceId: "ESP32", state: "RUNNING", runtimeSeconds: 123, wifiConnected: false, ip: null, polymerLow: true, settlingTankHigh: true, serviceMode: false, receivedAt: Date.now() };
-    const link: BleLink = { info: { id: "ESP32" }, get connected() { return connected; }, get lastStatus() { return status; }, statusIssue: null, onStatus: vi.fn(), onDisconnect: vi.fn(), sendCommand: vi.fn(), sendWifi: vi.fn(), disconnect: vi.fn() };
+    const link: BleLink = { info: { id: "ESP32" }, get connected() { return connected; }, get lastStatus() { return status; }, statusIssue: null, onStatus: vi.fn(), onDisconnect: vi.fn(), sendCommand: vi.fn(), sendWifi: vi.fn(), sendCloudCredentials: vi.fn(), disconnect: vi.fn() };
     const service = createBleService(async () => link);
     await service.connect();
     expect(await service.load()).toMatchObject({ connection: "online", state: "RUNNING", runtimeSeconds: 123, bleConnected: true, wifiConnected: false });
