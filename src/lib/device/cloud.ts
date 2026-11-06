@@ -17,7 +17,7 @@ async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers: {
       apikey: DEVICE_API_KEY,
       Authorization: `Bearer ${token}`,
-      "x-oyster-app-apikey": import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
+      "x-oyster-app-apikey": import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'],
       "Content-Type": "application/json",
       ...(init.headers ?? {}),
     },
