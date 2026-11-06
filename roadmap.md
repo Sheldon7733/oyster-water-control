@@ -1,8 +1,8 @@
 # OYSTER updates
-- [ ] Enable only fresh-telemetry cloud START/STOP/CLEAN, update truthful status messages, and verify focused tests without deployment or hardware claims.
+- [x] Enable only fresh-telemetry cloud START/STOP/CLEAN, update truthful status messages, and verify focused tests without deployment or hardware claims.
 - [x] Verify managed identity on the server and probe external API without sending secrets or commands.
 - [x] Add truthful cloud registration/status errors, fail-closed commands, review live ownership/safety, and verify signed-in preview/tests.
-- [ ] Enable external forwarding only after deployed API source/contract, server trust credential/configuration, verified account-device mapping and real firmware delivery are supplied.
+- [x] Enable normal remote commands using the existing authenticated device API after owner approval of the v6 firmware contract; hardware bench verification remains owner-operated.
 - [ ] Add ALL_OFF-only service exit with fresh confirmation, truthful mode/output states, and automatic-command guards.
 - [ ] Verify this pass with tests and browser checks; document remaining firmware/cloud work without claiming hardware testing.
 - [ ] Repair live BLE reporting and distinguish BLE, Wi-Fi and cloud status.
