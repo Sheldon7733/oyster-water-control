@@ -70,7 +70,7 @@ function Home() {
     ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Device online"
     : s?.connection === "offline"
       ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
-      : isBle ? "Bluetooth connected — waiting for live status" : "No cloud telemetry received — use Bluetooth for this firmware";
+      : isBle ? "Bluetooth connected — waiting for live status" : "No cloud telemetry received — use Bluetooth near the unit";
 
   return (
     <AppShell>

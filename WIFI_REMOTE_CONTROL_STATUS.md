@@ -8,6 +8,8 @@ The owner reports firmware and deployed device API v6 now support authenticated 
 
 **No hardware bench test has been performed by the agent.** Verify the first command with actuator power isolated, observe acknowledged/rejected status, test stale telemetry and STOP priority before field use. Nothing was published or deployed. The review below is historical and its remote-disabled/missing-firmware statements are superseded by this update.
 
+Validation: all 50 Vitest tests passed and the automatic preview check reported `build OK`. Signed-in Home displayed unavailable cloud reporting with all normal controls disabled; Service switches and ALL_OFF remained disabled. Live online command execution was not exercised, and no hardware command was sent. Existing BLE production files were unchanged; two BLE test fixtures received missing interface mocks to resolve pre-existing check errors.
+
 ## Verified integration review — 29 October 2026
 
 The external endpoint provided by the user is deployed and responding. Read-only unauthenticated probes of `/commands` and `/telemetry` returned HTTP 401 `Device credentials required`. The base, `/health`, `/status`, and GET `/register` returned HTTP 404 `Unknown endpoint`. This proves device authentication is required on those two paths, not their schemas, supported methods, app-registration contract, ownership mapping or command acknowledgement semantics. No external function source exists in this checkout. No commands, registrations or telemetry were created during these checks.
