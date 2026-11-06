@@ -1,4 +1,4 @@
-import { OUTPUTS, type DeviceCommand, type DeviceSnapshot, type OutputKey } from "./types";
+import { OUTPUTS, type CommandKind, type DeviceCommand, type DeviceSnapshot, type OutputKey } from "./types";
 
 export const COMMAND_TTL_MS = 60_000;
 /** Device counts as online only if it reported within this window. */
@@ -25,7 +25,16 @@ export function applyStopPriority(queue: DeviceCommand[], incoming: DeviceComman
 
 export function connectionFromLastSeen(lastSeenAt: string | null, now = Date.now()) {
   if (!lastSeenAt) return "never_reported" as const;
-  return now - new Date(lastSeenAt).getTime() <= ONLINE_WINDOW_MS ? ("online" as const) : ("offline" as const);
+  const age = now - new Date(lastSeenAt).getTime();
+  return Number.isFinite(age) && age >= 0 && age <= ONLINE_WINDOW_MS ? ("online" as const) : ("offline" as const);
+}
+
+/** Cloud normal controls use telemetry, not the BLE-only service-mode flag. */
+export function cloudCommandAllowed(snapshot: DeviceSnapshot | null, command: CommandKind) {
+  if (snapshot?.connection !== "online") return false;
+  if (command === "STOP") return true;
+  return (command === "START" || command === "CLEAN") && snapshot.state === "READY"
+    && !snapshot.commands.some(c => c.command === command && effectiveStatus(c) === "pending");
 }
 
 /** Latest requested state per output (from SET_OUTPUT commands that are still live or acked). */

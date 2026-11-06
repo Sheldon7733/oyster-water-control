@@ -4,11 +4,11 @@ export interface CloudRegistrationStatus {
   externalRegistration: "unverified";
   telemetry: "live" | "stale" | "never_reported";
   lastSeenAt: string | null;
-  remoteEnabled: false;
+  remoteEnabled: boolean;
   blockers: string[];
 }
 
-export const REMOTE_DISABLED_MESSAGE = "Remote control is not enabled: the external app bridge, device ownership mapping, and firmware delivery contract are not verified. Use Bluetooth near the unit.";
+export const REMOTE_DISABLED_MESSAGE = "Remote control is unavailable: the unit has not reported in the last 90 seconds. Use Bluetooth near the unit.";
 
 export function telemetryState(lastSeenAt: string | null, now = Date.now()): CloudRegistrationStatus["telemetry"] {
   if (!lastSeenAt) return "never_reported";

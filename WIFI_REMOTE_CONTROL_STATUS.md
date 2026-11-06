@@ -1,5 +1,15 @@
 # OYSTER Wi-Fi and remote-control status
 
+## Current update — 6 November 2026
+
+Remote **START / STOP / CLEAN** are now enabled through the existing device API when telemetry is fresh (within 90 seconds). START/CLEAN also require READY and no unexpired same-kind pending command. STOP is available in every online state. The cloud service rechecks status before queueing; firmware rejection messages and actual command statuses remain visible. A queued request is not an acknowledgement.
+
+The owner reports firmware and deployed device API v6 now support authenticated telemetry, polling and acknowledgements with ownership, expiry, STOP priority and local interlocks. This pass changes only app control eligibility and status presentation; it does not modify BLE, authentication, database rules, firmware, keys or the deployed function. SET_OUTPUT, ALL_OFF and Service Mode remain Bluetooth-only. Live registration status now enables normal remote controls, with an instruction to test the first command with actuator power isolated.
+
+**No hardware bench test has been performed by the agent.** Verify the first command with actuator power isolated, observe acknowledged/rejected status, test stale telemetry and STOP priority before field use. Nothing was published or deployed. The review below is historical and its remote-disabled/missing-firmware statements are superseded by this update.
+
+Validation: all 50 Vitest tests passed and the automatic preview check reported `build OK`. Signed-in Home displayed unavailable cloud reporting with all normal controls disabled; Service switches and ALL_OFF remained disabled. Live online command execution was not exercised, and no hardware command was sent. Existing BLE production files were unchanged; two BLE test fixtures received missing interface mocks to resolve pre-existing check errors.
+
 ## Verified integration review — 29 October 2026
 
 The external endpoint provided by the user is deployed and responding. Read-only unauthenticated probes of `/commands` and `/telemetry` returned HTTP 401 `Device credentials required`. The base, `/health`, `/status`, and GET `/register` returned HTTP 404 `Unknown endpoint`. This proves device authentication is required on those two paths, not their schemas, supported methods, app-registration contract, ownership mapping or command acknowledgement semantics. No external function source exists in this checkout. No commands, registrations or telemetry were created during these checks.
