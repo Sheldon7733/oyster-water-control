@@ -44,6 +44,8 @@ type CloudStatusResponse = {
 };
 
 export function createCloudService(deviceId: string): DeviceService {
+  // Retain newly queued requests until the status endpoint reads them back.
+  const submitted = new Map<string, DeviceCommand>();
   return {
     kind: "cloud",
     async load(): Promise<DeviceSnapshot> {
@@ -51,6 +53,8 @@ export function createCloudService(deviceId: string): DeviceService {
       const d = result.device;
       const st = result.status;
       const connection = connectionFromLastSeen(st?.last_seen_at ?? null);
+      const serverCommands = (result.commands ?? []).map(toCommand);
+      for (const command of serverCommands) submitted.delete(command.id);
       return {
         name: d.name,
         hardwareId: d.hardware_id,
@@ -66,7 +70,7 @@ export function createCloudService(deviceId: string): DeviceService {
           id: a.id, code: a.code, severity: a.severity as Alarm["severity"],
           message: a.message, active: a.active, raisedAt: a.raised_at, clearedAt: a.cleared_at,
         })),
-        commands: (result.commands ?? []).map(toCommand),
+        commands: [...serverCommands, ...submitted.values()],
       };
     },
     async cloudRegistration() {
@@ -110,7 +114,14 @@ export function createCloudService(deviceId: string): DeviceService {
         `app-commands?device_id=${encodeURIComponent(deviceId)}`,
         { method: "POST", body: JSON.stringify({ command, payload }) },
       );
-      return toCommand(result.command);
+      const queued = toCommand(result.command);
+      if (command === "STOP") {
+        for (const old of submitted.values()) {
+          if (old.status === "pending" && (old.command === "START" || old.command === "CLEAN")) old.status = "superseded";
+        }
+      }
+      submitted.set(queued.id, queued);
+      return queued;
     },
   };
 }

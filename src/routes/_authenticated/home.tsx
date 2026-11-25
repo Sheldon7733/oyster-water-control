@@ -64,13 +64,13 @@ function Home() {
   const autoAllowed = service.kind !== "cloud" && automaticControlsAllowed(s);
   const startAllowed = service.kind === "cloud" ? cloudCommandAllowed(s, "START") : autoAllowed;
   const cleanAllowed = service.kind === "cloud" ? cloudCommandAllowed(s, "CLEAN") : autoAllowed;
-  const last = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  const recentCommands = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10) ?? [];
 
   const connectionText = online
     ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Device online"
     : s?.connection === "offline"
       ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
-      : isBle ? "Bluetooth connected — waiting for live status" : "No cloud telemetry received — use Bluetooth near the unit";
+      : isBle ? "Bluetooth connected — waiting for live status" : "Waiting for first server report";
 
   return (
     <AppShell>
@@ -99,6 +99,8 @@ function Home() {
         <p className="text-xs text-muted-foreground">{online ? "Runtime" : "Last reported runtime"}</p>
         {s?.rawState && <p className="mt-1 text-xs text-muted-foreground">{s.rawState.replaceAll("_", " ")}</p>}
         <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>{connectionText}</p>
+        {service.kind === "cloud" && s?.lastSeenAt && <p className="mt-2 text-xs text-muted-foreground">Last server report: {new Date(s.lastSeenAt).toLocaleString()}{!online ? " — stale" : " — fresh"}</p>}
+        {service.kind === "cloud" && <p className="mt-2 text-xs text-muted-foreground">Wi-Fi control selected</p>}
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
@@ -108,12 +110,18 @@ function Home() {
       </div>
       {service.kind !== "cloud" && mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
       {service.kind === "cloud" && !online && <p className="mt-2 text-sm text-muted-foreground">{REMOTE_DISABLED_MESSAGE}</p>}
-      {last && (
-        <p className="mt-2 text-center text-xs text-muted-foreground">
-          Last command: {last.command} — {effectiveStatus(last)}
-          {effectiveStatus(last) === "rejected" && last.deviceMessage && <span className="block text-destructive">{last.deviceMessage}</span>}
-        </p>
-      )}
+      {recentCommands.length > 0 && <section className="mt-4 border-t pt-3" aria-label="Recent commands">
+        <h2 className="text-sm font-bold text-primary">Recent commands</h2>
+        <ul className="mt-2 space-y-2" aria-live="polite">{recentCommands.map(command => {
+          const status = effectiveStatus(command);
+          return <li key={command.id} className="border-b py-2 text-xs last:border-0">
+            <div className="flex justify-between gap-2"><span className="font-semibold">{command.command}</span><span>{status === "pending" ? "Queued — waiting for acknowledgement" : status.charAt(0).toUpperCase() + status.slice(1)}</span></div>
+            <p className="mt-1 text-muted-foreground">{new Date(command.createdAt).toLocaleTimeString()}</p>
+            {status === "expired" && command.status === "pending" && <p className="mt-1 text-muted-foreground">Expiry time passed; no server acknowledgement received.</p>}
+            {command.deviceMessage && <p className={`mt-1 break-words ${status === "rejected" ? "text-destructive" : "text-muted-foreground"}`}>{command.deviceMessage}</p>}
+          </li>;
+        })}</ul>
+      </section>}
       <p className="mt-1 text-center text-[11px] text-muted-foreground">
         The unit's own emergency stop and local controls always take priority.
       </p>

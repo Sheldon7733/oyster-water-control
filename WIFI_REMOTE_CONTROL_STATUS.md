@@ -1,5 +1,15 @@
 # OYSTER Wi-Fi and remote-control status
 
+## Deliberate Wi-Fi selection — 25 November 2026
+
+Settings → **Cloud registration** now offers **Use Wi-Fi control** for the matching owner-registered UUID. **Your Wi-Fi units** in Settings and Connect also reopens owned units on a phone without Bluetooth. Selection is saved on that browser; registration, Wi-Fi setup, and credential provisioning never switch away from BLE automatically or send control commands.
+
+Remote START/STOP/CLEAN retain the existing 90-second telemetry and READY rules; no remote manual outputs, ALL_OFF, or Service Mode were enabled. **Fresh server telemetry**, **Waiting for first server report**, **Offline — last server report is stale**, and the last server timestamp distinguish live reporting from Wi-Fi association. Home shows recent command outcomes: queued, acknowledged, rejected, expired, or superseded, including server messages. Locally inferred expiry is labelled separately. Faster read-only refresh ends at command expiry or a 70-second waiting budget; ordinary status refresh continues.
+
+Tokens are no longer displayed. Credential retry remains only in the open app session, bound to the registered hardware ID and UUID. Only the firmware notification reason `cloud_credentials_saved` confirms saving; generic configured/Wi-Fi messages do not. Older firmware retains existing Wi-Fi/status behavior, but unsupported save confirmation remains unconfirmed and retryable. Closing/reloading the app loses an unconfirmed retry; reconnect the same unit and rotate/provision again if needed.
+
+No device commands, database/schema, endpoints, auth, keys, public URLs, deployments, or publishing were changed. **No hardware bench test has been performed by the agent.** Browser verification uses intercepted synthetic device-API responses, never actual device commands.
+
 ## Current update — 6 November 2026
 
 Remote **START / STOP / CLEAN** are now enabled through the existing device API when telemetry is fresh (within 90 seconds). START/CLEAN also require READY and no unexpired same-kind pending command. STOP is available in every online state. The cloud service rechecks status before queueing; firmware rejection messages and actual command statuses remain visible. A queued request is not an acknowledgement.

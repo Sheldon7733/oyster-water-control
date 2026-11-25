@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { bleSupport } from "@/lib/device/ble";
 import { useDevice } from "@/lib/device/context";
+import { CloudDevicePicker } from "@/components/oyster/CloudDevicePicker";
 
 
 export const Route = createFileRoute("/_authenticated/connect")({
@@ -88,9 +89,10 @@ function Connect() {
       <Card className="mt-4">
         <h2 className="font-bold text-primary">Remote Wi-Fi control status</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          This setup sends Wi-Fi credentials to the ESP32; it does not by itself enable remote control over the internet. Remote control requires the ESP32 firmware to securely fetch cloud commands and report acknowledgements. Until that firmware endpoint is installed and tested, use direct Bluetooth control for real hardware.
+          Remote Start, Stop and Clean require fresh server telemetry. Bluetooth is not needed for a registered Wi-Fi unit.
         </p>
       </Card>
+      <CloudDevicePicker />
       <Card className="mt-4">
         <h2 className="font-bold text-primary">No device to hand?</h2>
         <p className="mt-1 text-sm text-muted-foreground">Try the app with a simulated unit. Nothing real is controlled.</p>

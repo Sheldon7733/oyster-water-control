@@ -45,3 +45,15 @@ it("keeps remote disabled when the status request fails", async () => {
   request.mockRejectedValue(new Error("Status unavailable"));
   expect(await createCloudService("device").cloudRegistration?.()).toMatchObject({ remoteEnabled: false });
 });
+it("retains a newly queued command until the server reads it back", async () => {
+  const service = createCloudService("device");
+  request.mockResolvedValueOnce(respond(status())).mockResolvedValueOnce(respond({ command: queued("START") })).mockResolvedValueOnce(respond(status()));
+  await service.send("START");
+  expect((await service.load()).commands).toMatchObject([{ id: "command", status: "pending" }]);
+});
+it.each(["acknowledged", "rejected", "expired", "superseded"])("reads actual %s status and device message from the server", async outcome => {
+  const service = createCloudService("device");
+  request.mockResolvedValueOnce(respond(status())).mockResolvedValueOnce(respond({ command: queued("START") })).mockResolvedValueOnce(respond(status(0, "READY", [{ ...queued("START"), status: outcome, device_message: "Firmware outcome" }])));
+  await service.send("START");
+  expect((await service.load()).commands).toMatchObject([{ id: "command", status: outcome, deviceMessage: "Firmware outcome" }]);
+});

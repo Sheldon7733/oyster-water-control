@@ -126,10 +126,10 @@ export async function connectOyster(): Promise<BleLink> {
         let disconnected: (() => void) | undefined;
         let timer: ReturnType<typeof setTimeout> | undefined;
         const result = new Promise<void>((resolve, reject) => {
-          timer = setTimeout(() => reject(new Error("The ESP32 did not confirm saving cloud credentials within 15 seconds.")), 15000);
+          timer = setTimeout(() => reject(new Error("Cloud credential save was not confirmed within 15 seconds. Retry on the same unit; older firmware may not support save confirmation.")), 15000);
           callback = (j) => {
-            if (j.cloud === "configured" && j.cloud_configured === true) resolve();
-            if (j.wifi === "failed" || j.cloud === "failed") reject(new Error(j.reason ?? "ESP32 rejected cloud credentials."));
+            if (j.reason === "cloud_credentials_saved") resolve();
+            if (j.wifi === "failed" || j.cloud === "failed") reject(new Error("ESP32 rejected cloud credentials."));
           };
           disconnected = () => reject(new Error("Bluetooth disconnected during cloud provisioning."));
           messageCbs.add(callback);

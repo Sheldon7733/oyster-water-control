@@ -1,4 +1,7 @@
 # OYSTER updates
+- [ ] Add explicit owned Wi-Fi device selection and phone reopening without Bluetooth.
+- [ ] Keep credential retries private, hardware-bound, and confirmed only by a save notification.
+- [ ] Show command outcomes with bounded waiting refresh; run regression and preview checks without device commands.
 - [x] Enable only fresh-telemetry cloud START/STOP/CLEAN, update truthful status messages, and verify focused tests without deployment or hardware claims.
 - [x] Verify managed identity on the server and probe external API without sending secrets or commands.
 - [x] Add truthful cloud registration/status errors, fail-closed commands, review live ownership/safety, and verify signed-in preview/tests.
