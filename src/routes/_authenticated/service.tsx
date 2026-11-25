@@ -52,7 +52,7 @@ function Service() {
       {!service ? <Card><p className="text-sm text-muted-foreground">Connect a device first.</p></Card> : (
         <Card>
           <p className="mb-2 text-sm font-semibold text-primary">Mode: {deviceMode(snapshot)}{isDemo ? " (simulated)" : ""}</p>
-          <p className="mb-3 text-xs text-muted-foreground">Manual ON and OFF commands enter SERVICE mode. Only ALL_OFF exits. Requested switches are not relay feedback.</p>
+          <p className="mb-3 text-xs text-muted-foreground">Manual ON and OFF enter SERVICE mode. ALL_OFF exits. Remote manual outputs shut down after two minutes without another accepted manual command, a Wi-Fi loss, STOP or a level alarm. Reported states are controller outputs, not independent relay feedback.</p>
           {service.kind === "cloud" && !snapshot?.remoteService && <p className="mb-2 text-sm text-destructive">Remote Service Mode requires compatible ESP32 firmware. Bluetooth remains available.</p>}
           {OUTPUTS.map((o) => {
             const reported = snapshot?.reportedOutputs[o.key];

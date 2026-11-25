@@ -157,7 +157,7 @@ MrY=
 )OYSTERCA";
 static String oysterHardwareId = "";
 
-static const char* FIRMWARE_VERSION = "1.0.0-wifi";
+static const char* FIRMWARE_VERSION = "1.1.0-wifi";
 static const uint32_t TELEMETRY_MS = 5000;
 static const uint32_t POLL_MS = 3000;
 
@@ -165,11 +165,15 @@ static const uint32_t POLL_MS = 3000;
 struct SavedNetwork { char ssid[33]; char password[64]; };
 struct BleWrite { char value[260]; };
 struct CloudIdentity { uint32_t generation; char id[65]; char token[257]; };
-struct Report { uint32_t generation; char json[640]; };
+struct Report { uint32_t generation; char json[896]; };
 struct RemoteCommand {
   uint32_t generation;
   char id[37];
   char name[12];
+  char output[24];
+  bool on;
+  bool validOutput;
+  bool eoEnabled;
   time_t expires;
   time_t created;
 };
@@ -180,6 +184,10 @@ uint32_t identityGeneration = 0;
 uint32_t lastReportAt = 0;
 bool reportDue = true;
 time_t localStopAt = 0;
+// A remote manual session must not leave outputs energized indefinitely.
+static const uint32_t REMOTE_SERVICE_LIMIT_MS = 120000;
+bool remoteManualActive = false;
+uint32_t remoteManualAt = 0;
 void cloudWorker(void*);
 void serviceConnectivity();
 void publishIdentity();
@@ -714,6 +722,14 @@ void loop()
   updateBuzzer();
 
   checkButtons();
+  if (remoteManualActive && (digitalRead(STOP_BUTTON) == LOW || overflowActive || polyLow || WiFi.status() != WL_CONNECTED || millis() - remoteManualAt >= REMOTE_SERVICE_LIMIT_MS)) {
+    allOutputsOff();
+    remoteManualActive = false;
+    serviceMode = false;
+    systemState = STOPPED;
+    noteLocalStop();
+    reportDue = true;
+  }
   serviceConnectivity();
 
   updateStartSequence();
@@ -774,12 +790,10 @@ void checkButtons()
     stopState == LOW
   )
   {
-    if (
-      systemState != STOPPED
-    )
-    {
-      stopSystem();
-    }
+    noteLocalStop();
+    if (systemState != STOPPED) stopSystem();
+    else { allOutputsOff(); remoteManualActive = false; }
+    reportDue = true;
   }
 
 
@@ -2649,6 +2663,8 @@ void maintainWiFi() {
         if (saved != sizeof(stored)) {
           wifiConnecting = false;
           pendingSSID = pendingPassword = "";
+          WiFi.disconnect(false, false);
+          lastWifiAttempt = millis();
           setOysterWifiStatus("failed", "wifi_storage_failed");
           return;
         }
@@ -2659,6 +2675,7 @@ void maintainWiFi() {
         Serial.println("New Wi-Fi credentials saved for next boot.");
       }
       wifiConnecting = false;
+      reportDue = true;
       setOysterWifiStatus("connected", "");
       return;
     }
@@ -2717,6 +2734,7 @@ void publishAppStatus() {
   doc["wifi"] = wifiConnecting ? "connecting" : WiFi.status() == WL_CONNECTED ? "connected" : "disconnected";
   doc["wifi_connected"] = !wifiConnecting && WiFi.status() == WL_CONNECTED;
   doc["ip"] = WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : "";
+  if (!wifiConnecting && WiFi.status() == WL_CONNECTED) doc["ssid"] = WiFi.SSID();
   doc["state"] = currentSystemStateName();
   doc["runtime_seconds"] = systemState == RUNNING ? (millis() - systemStartTime) / 1000 : 0;
   doc["polymer_low"] = polyLow;
@@ -2778,6 +2796,10 @@ void queueReport() {
   doc["device_id"] = OYSTER_DEVICE_ID;
   doc["hardware_id"] = oysterHardwareId;
   doc["firmware"] = FIRMWARE_VERSION;
+  doc["raw_state"] = currentSystemStateName();
+  doc["remote_service"] = true;
+  doc["ssid"] = WiFi.SSID();
+  doc["ip"] = WiFi.localIP().toString();
   // The deployed API accepts only READY, RUNNING, CLEANING, FAULT and OFFLINE.
   // A starting/stopping unit must not appear READY for another START.
   if (systemState == STOPPED) doc["state"] = "READY";
@@ -2811,13 +2833,50 @@ void noteLocalStop() {
 bool applyRemote(const RemoteCommand& cmd) {
   if (cmd.generation != identityGeneration || WiFi.status() != WL_CONNECTED ||
       time(nullptr) >= cmd.expires) return false;
+  if (!strcmp(cmd.name, "ALL_OFF")) {
+    allOutputsOff();
+    serviceMode = false;
+    remoteManualActive = false;
+    systemState = STOPPED;
+    noteLocalStop();
+    return true;
+  }
   if (!strcmp(cmd.name, "STOP")) {
+    noteLocalStop();
+    remoteManualActive = false;
     if (systemState == STOPPED) allOutputsOff();
     else if (systemState < STOPPING_DOSING || systemState > STOPPING_SMPS) stopSystem();
     return true;
   }
-  if (digitalRead(STOP_BUTTON) == LOW || cmd.created <= localStopAt ||
-      systemState != STOPPED || serviceMode || overflowActive) return false;
+  if (digitalRead(STOP_BUTTON) == LOW || cmd.created <= localStopAt || systemState != STOPPED) return false;
+  if (!strcmp(cmd.name, "SET_OUTPUT")) {
+    if (!cmd.validOutput) return false;
+    if (cmd.on && (overflowActive || polyLow)) return false;
+    // Reject unknown keys; EO energization also requires explicit server configuration.
+    const char* key = cmd.output;
+    int pin = -1;
+    if (!strcmp(key, "ec_pump")) pin = EC_PUMP_PIN;
+    else if (!strcmp(key, "ec_smps")) pin = EC_SMPS_PIN;
+    else if (!strcmp(key, "polymer_pump")) pin = DOSING_PIN;
+    else if (!strcmp(key, "eo_smps")) { if (cmd.on && !cmd.eoEnabled) return false; pin = EO_SMPS_PIN; }
+    else if (!strcmp(key, "cleaning_pump")) pin = CLEAN_PUMP_PIN;
+    else if (!strcmp(key, "ec_water_solenoid")) pin = WATER_VALVE_PIN;
+    else if (!strcmp(key, "drain_solenoids")) pin = DRAIN_VALVES_PIN;
+    if (pin < 0) return false;
+    // Do not energize EC power or dosing without EC circulation.
+    if (cmd.on && (pin == EC_SMPS_PIN || pin == DOSING_PIN || pin == EO_SMPS_PIN) && digitalRead(EC_PUMP_PIN) != RELAY_ON) return false;
+    if (!cmd.on && pin == EC_PUMP_PIN) {
+      digitalWrite(EC_SMPS_PIN, RELAY_OFF);
+      digitalWrite(EO_SMPS_PIN, RELAY_OFF);
+      digitalWrite(DOSING_PIN, RELAY_OFF);
+    }
+    digitalWrite(pin, cmd.on ? RELAY_ON : RELAY_OFF);
+    serviceMode = true;
+    remoteManualActive = true;
+    remoteManualAt = millis();
+    return true;
+  }
+  if (serviceMode || overflowActive) return false;
   if (!strcmp(cmd.name, "START") && !polyLow) { startSystem(); return true; }
   if (!strcmp(cmd.name, "CLEAN")) { startCleaning(); return true; }
   return false;
@@ -2828,6 +2887,7 @@ void serviceConnectivity() {
   if (urgentLocal && xQueueReceive(urgentLocal, &local, 0) == pdPASS) {
     noteLocalStop();
     handleAppCommand(String(local));
+    remoteManualActive = false;
     reportDue = true;
   } else if (localCommands && xQueueReceive(localCommands, &local, 0) == pdPASS) {
     handleAppCommand(String(local));
@@ -2903,10 +2963,15 @@ bool fetchCommand(const CloudIdentity& identity, RemoteCommand& cmd, bool& found
   for (JsonObject item : doc["commands"].as<JsonArray>()) {
     const char* id = item["id"] | "";
     const char* name = item["command"] | "";
-    if (strlen(id) != 36) continue;
+    if (strlen(id) != 36 || strlen(name) >= sizeof(cmd.name)) continue;
     cmd.generation = identity.generation;
     strlcpy(cmd.id, id, sizeof(cmd.id));
     strlcpy(cmd.name, name, sizeof(cmd.name));
+    cmd.eoEnabled = doc["eo_enabled"] == true;
+    JsonObject payload = item["payload"].as<JsonObject>();
+    const char* output = payload["output"] | "";
+    cmd.validOutput = payload["on"].is<bool>() && strlen(output) > 0 && strlen(output) < sizeof(cmd.output);
+    if (cmd.validOutput) { strlcpy(cmd.output, output, sizeof(cmd.output)); cmd.on = payload["on"].as<bool>(); }
     cmd.expires = parseUtc(item["expires_at"] | "");
     cmd.created = parseUtc(item["created_at"] | "");
     found = true;
@@ -2988,7 +3053,7 @@ void cloudWorker(void*) {
         if (saved) {
           receipt = *saved;  // Lost response: send the original result without re-running the command.
           waitingForAck = true;
-        } else if (cmd.created <= bootTime && strcmp(cmd.name, "STOP")) {
+        } else if (cmd.created <= bootTime && strcmp(cmd.name, "STOP") && strcmp(cmd.name, "ALL_OFF")) {
           strlcpy(receipt.id, cmd.id, sizeof(receipt.id));
           receipt.accepted = false;  // Never start a new cycle from a pre-reboot command.
           waitingForAck = true;
