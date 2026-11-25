@@ -21,3 +21,5 @@
 - Owner-registered cloud discovery, explicit selection, and credential retry live in DeviceProvider; use the external owner-scoped API, not managed device rows, so a saved cloud UUID can reopen without Bluetooth.
 - Provisioning secrets stay in a session-only retry holder bound to the connected hardware ID; only a fresh cloud_credentials_saved notification confirms completion, preventing generic cloud status from being mistaken for a credential write acknowledgement.
 - Keep queued cloud commands visible until server readback and display server outcomes separately from locally inferred expiry; faster waiting refresh has an expiry/budget bound and never sends commands.
+
+When Lovable editing credits run out, continue OYSTER app changes through this connected GitHub repository. Changes on the connected branch sync to the existing Lovable project. Follow the owner's current preview or publishing choice.
