@@ -14,6 +14,7 @@ export function bleSupport(): { ok: true } | { ok: false; reason: string } {
 export interface BleStatus {
   deviceId: string | null;
   wifiConnected: boolean | null;
+  wifiSsid?: string | null;
   ip: string | null;
   state: string;
   runtimeSeconds: number;
@@ -29,6 +30,7 @@ export function parseStatus(raw: string): BleStatus | null {
     const runtime = Number(j.runtime_seconds);
     if (!Number.isFinite(runtime) || runtime < 0) return null;
     return { deviceId: j.device_id ?? j.id ?? null, wifiConnected: typeof j.wifi_connected === "boolean" ? j.wifi_connected : null,
+      wifiSsid: typeof j.ssid === "string" ? j.ssid : null,
       ip: typeof j.ip === "string" ? j.ip : null, state: j.state.trim().toUpperCase(), runtimeSeconds: runtime,
       polymerLow: j.polymer_low === true, settlingTankHigh: j.settling_tank_high === true,
       serviceMode: typeof j.service_mode === "boolean" ? j.service_mode : null, receivedAt: Date.now() };
@@ -159,8 +161,9 @@ export async function connectOyster(): Promise<BleLink> {
           timer = setTimeout(() => reject(new Error("Device didn't confirm Wi-Fi within 45 seconds.")), 45000);
           callback = (j) => {
             if (j.wifi === "connecting") onStep("Device is joining Wi-Fi…");
-            if (j.wifi === "connected" || j.wifi_connected === true) resolve();
-            if (j.wifi === "failed") reject(new Error(j.error ?? "Device could not join that Wi-Fi network."));
+            // Only the explicit provisioning result with the requested SSID proves the new network joined and saved.
+            if (j.wifi === "connected" && j.ssid === ssid && j.state === undefined && !j.reason) resolve();
+            if (j.wifi === "failed") reject(new Error("Device could not join or save that Wi-Fi network."));
           };
           disconnected = () => reject(new Error("Bluetooth disconnected during Wi-Fi setup."));
           messageCbs.add(callback);

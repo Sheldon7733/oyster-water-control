@@ -67,6 +67,7 @@ function alarmsFromStatus(s: BleStatus): Alarm[] {
 
 export function createBleService(connector: () => Promise<BleLink> = connectOyster): DeviceService & { connect(): Promise<void>; isConnected(): boolean } {
   let link: BleLink | null = null;
+  let confirmedSsid: string | null = null;
   let listeners: (() => void)[] = [];
   let commands: DeviceCommand[] = [];
   let statusVersion = 0;
@@ -101,6 +102,7 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
     async connect() {
       if (link?.connected) return;
       link = await connector();
+      confirmedSsid = null;
       commands = [];
       exitRequest = null;
       link.onStatus(() => { statusVersion += 1; confirmExit(); notify(); });
@@ -111,6 +113,7 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
     async provisionWifi(ssid, password, onStep) {
       if (!link?.connected) throw new Error("Connect over Bluetooth first.");
       await link.sendWifi(ssid, password, onStep);
+      confirmedSsid = ssid;
       notify();
     },
 
@@ -137,7 +140,7 @@ export function createBleService(connector: () => Promise<BleLink> = connectOyst
         name: link?.info.name ?? "OYSTER Unit",
         hardwareId: link?.info.id ?? "—",
         firmware: link?.info.fw ?? null,
-        wifiSsid: null,
+        wifiSsid: online && s?.wifiConnected ? (s.wifiSsid ?? confirmedSsid) : null,
         state: online && s ? (STATE_MAP[s.state] ?? "FAULT") : "OFFLINE",
         runtimeSeconds: s?.runtimeSeconds ?? 0,
         bleConnected: !!link?.connected,

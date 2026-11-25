@@ -61,3 +61,12 @@ describe("cloud Home control rules", () => {
     expect(cloudCommandAllowed(snapshot, "ALL_OFF")).toBe(false);
   });
 });
+
+it("allows remote manual commands only on compatible online firmware and stopped state", () => {
+  const capable = {...snapshot, remoteService:true, rawState:"STOPPED", serviceMode:true};
+  expect(cloudCommandAllowed(capable,"SET_OUTPUT")).toBe(true);
+  expect(cloudCommandAllowed(capable,"ALL_OFF")).toBe(true);
+  expect(cloudCommandAllowed(capable,"START")).toBe(false);
+  expect(cloudCommandAllowed({...capable, rawState:"RUNNING"},"SET_OUTPUT")).toBe(false);
+  expect(cloudCommandAllowed({...capable, connection:"offline"},"ALL_OFF")).toBe(false);
+});

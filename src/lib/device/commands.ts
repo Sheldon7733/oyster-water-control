@@ -33,6 +33,9 @@ export function connectionFromLastSeen(lastSeenAt: string | null, now = Date.now
 export function cloudCommandAllowed(snapshot: DeviceSnapshot | null, command: CommandKind) {
   if (snapshot?.connection !== "online") return false;
   if (command === "STOP") return true;
+  if (command === "ALL_OFF") return snapshot.remoteService === true;
+  if (command === "SET_OUTPUT") return snapshot.remoteService === true && snapshot.rawState === "STOPPED" && !snapshot.commands.some(c => effectiveStatus(c) === "pending");
+  if (snapshot.serviceMode === true || (snapshot.remoteService && snapshot.serviceMode !== false) || snapshot.commands.some(c => ["SET_OUTPUT", "ALL_OFF"].includes(c.command) && effectiveStatus(c) === "pending")) return false;
   return (command === "START" || command === "CLEAN") && snapshot.state === "READY"
     && !snapshot.commands.some(c => c.command === command && effectiveStatus(c) === "pending");
 }

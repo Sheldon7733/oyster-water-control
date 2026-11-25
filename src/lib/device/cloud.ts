@@ -38,6 +38,7 @@ type CloudStatusResponse = {
   status: {
     state: string; runtime_seconds: number; outputs: Record<string, boolean>;
     last_seen_at: string | null;
+    service_mode?: boolean | null; raw_state?: string | null; remote_service?: boolean; local_ip?: string | null;
   } | null;
   alarms: Array<{ id: string; code: string; severity: string; message: string; active: boolean; raised_at: string; cleared_at: string | null }>;
   commands: Array<{ id: string; command: string; payload: unknown; status: string; created_at: string; expires_at: string; device_message: string | null }>;
@@ -60,6 +61,11 @@ export function createCloudService(deviceId: string): DeviceService {
         hardwareId: d.hardware_id,
         firmware: d.firmware_version,
         wifiSsid: d.wifi_ssid,
+        wifiConnected: connection === "online" ? true : null,
+        rawState: st?.raw_state ?? null,
+        serviceMode: st?.service_mode ?? null,
+        remoteService: st?.remote_service === true,
+        ip: st?.local_ip ?? null,
         state: connection === "online" ? ((st?.state as DeviceState) ?? "OFFLINE") : "OFFLINE",
         runtimeSeconds: st?.runtime_seconds ?? 0,
         connection,
@@ -100,19 +106,19 @@ export function createCloudService(deviceId: string): DeviceService {
         };
       }
     },
-    async send(command, payload = {}) {
-      if (command !== "START" && command !== "STOP" && command !== "CLEAN") {
-        throw new Error("Manual outputs and Service Mode are only available over Bluetooth near the unit");
-      }
+    async send(command, payload = {}, authorization) {
+      const manual = command === "SET_OUTPUT" || command === "ALL_OFF";
+      if (manual && !/^\d{4,12}$/.test(authorization?.pin ?? "")) throw new Error("A technician Service PIN is required.");
       const current = await this.load();
       if (current.connection !== "online") throw new Error(REMOTE_DISABLED_MESSAGE);
       if (!cloudCommandAllowed(current, command)) {
-        throw new Error("Start and Clean require READY status and no pending command of the same kind.");
+        throw new Error(manual ? "Remote Service Mode requires compatible firmware, fresh status and a stopped unit." : "Start and Clean require READY status, AUTO mode and no conflicting pending command.");
       }
+      if (command === "SET_OUTPUT" && (!payload.output || typeof payload.on !== "boolean" || (payload.output === "eo_smps" && !current.eoSmpsEnabled))) throw new Error("Output unavailable or invalid.");
       // Fail closed unless the server confirms fresh telemetry and ownership.
       const result = await appApi<{ command: Parameters<typeof toCommand>[0] }>(
         `app-commands?device_id=${encodeURIComponent(deviceId)}`,
-        { method: "POST", body: JSON.stringify({ command, payload }) },
+        { method: "POST", body: JSON.stringify({ command, payload, ...(manual ? { pin: authorization!.pin } : {}) }) },
       );
       const queued = toCommand(result.command);
       if (command === "STOP") {

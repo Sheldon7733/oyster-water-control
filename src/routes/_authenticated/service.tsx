@@ -3,10 +3,12 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { AppShell, Card } from "@/components/oyster/AppShell";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { verifyServicePin } from "@/lib/service-pin.functions";
 import { Switch } from "@/components/ui/switch";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { useDevice } from "@/lib/device/context";
-import { deviceMode, requestedOutputs } from "@/lib/device/commands";
+import { cloudCommandAllowed, deviceMode, requestedOutputs } from "@/lib/device/commands";
 import { ServiceExit } from "@/components/oyster/ServiceExit";
 import { OUTPUTS, type OutputKey } from "@/lib/device/types";
 
@@ -17,6 +19,7 @@ export const Route = createFileRoute("/_authenticated/service")({
 
 function Service() {
   const { snapshot, service, isDemo, refresh } = useDevice();
+  const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ key: OutputKey; label: string; on: boolean } | null>(null);
   // Keep the last command visible immediately. BLE firmware currently does not
@@ -29,7 +32,8 @@ function Service() {
     const action = pending;
     setBusy(true);
     try {
-      const c = await service.send("SET_OUTPUT", { output: action.key, on: action.on });
+      if (!isDemo && service.kind === "ble") await verifyServicePin({ data: { pin } });
+      const c = await service.send("SET_OUTPUT", { output: action.key, on: action.on }, isDemo ? undefined : { pin });
       if (c.status === "rejected") {
         toast.error(c.deviceMessage ?? "Device rejected the command");
       } else {
@@ -38,9 +42,10 @@ function Service() {
       }
       await refresh();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to send command"); }
-    setPending(null); setBusy(false);
+    setPin(""); setPending(null); setBusy(false);
   }
 
+  const remoteReady = service?.kind === "cloud" && cloudCommandAllowed(snapshot, "SET_OUTPUT");
   const req = requestedOutputs(snapshot?.commands ?? []);
   return (
     <AppShell title="Service Mode">
@@ -48,6 +53,7 @@ function Service() {
         <Card>
           <p className="mb-2 text-sm font-semibold text-primary">Mode: {deviceMode(snapshot)}{isDemo ? " (simulated)" : ""}</p>
           <p className="mb-3 text-xs text-muted-foreground">Manual ON and OFF commands enter SERVICE mode. Only ALL_OFF exits. Requested switches are not relay feedback.</p>
+          {service.kind === "cloud" && !snapshot?.remoteService && <p className="mb-2 text-sm text-destructive">Remote Service Mode requires compatible ESP32 firmware. Bluetooth remains available.</p>}
           {OUTPUTS.map((o) => {
             const reported = snapshot?.reportedOutputs[o.key];
             const r = req[o.key];
@@ -66,9 +72,9 @@ function Service() {
                 <Switch
                   aria-label={`${o.label} ${checked ? "ON" : "OFF"}`}
                   checked={checked}
-                  disabled={locked || busy || service.kind === "cloud" || (service.kind === "ble" && !snapshot?.bleConnected)}
+                  disabled={locked || busy || (service.kind === "cloud" && !remoteReady) || (service.kind === "ble" && !snapshot?.bleConnected)}
                   className="h-6 w-11 shrink-0 data-[state=checked]:bg-success data-[state=unchecked]:bg-muted-foreground"
-                  onCheckedChange={(on) => setPending({ key: o.key, label: o.label, on })}
+                  onCheckedChange={(on) => { setPin(""); setPending({ key: o.key, label: o.label, on }); }}
                 />
               </div>
             );
@@ -76,13 +82,14 @@ function Service() {
           <ServiceExit />
         </Card>
       )}
-      <AlertDialog open={!!pending} onOpenChange={(o) => !o && setPending(null)}>
+      <AlertDialog open={!!pending} onOpenChange={(o) => { if (!o && !busy) { setPending(null); setPin(""); } }}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Turn {pending?.label} {pending?.on ? "ON" : "OFF"}?</AlertDialogTitle>
             <AlertDialogDescription>{isDemo ? "Simulated unit only." : "The unit will apply this only if its safety checks allow it."}</AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter><AlertDialogCancel>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={confirm}>Confirm</AlertDialogAction></AlertDialogFooter>
+          {!isDemo && <Input aria-label="Technician Service PIN" type="password" inputMode="numeric" autoComplete="off" maxLength={12} value={pin} onChange={e => setPin(e.target.value)} placeholder="Service PIN" />}
+          <AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy || (!isDemo && !/^\d{4,12}$/.test(pin))} onClick={e => { e.preventDefault(); void confirm(); }}>Confirm</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
     </AppShell>

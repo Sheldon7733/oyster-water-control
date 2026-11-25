@@ -5,6 +5,7 @@ import { useDevice, clearDeviceSelection } from "@/lib/device/context";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { CloudRegistration } from "@/components/oyster/CloudRegistration";
+import { ChangePassword } from "@/components/oyster/ChangePassword";
 import { ShareDevice } from "@/components/oyster/ShareDevice";
 import { CloudDevicePicker } from "@/components/oyster/CloudDevicePicker";
 
@@ -40,10 +41,11 @@ function Settings() {
           <div key={k} className="flex justify-between border-b py-2 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className="font-semibold">{v}</span></div>
         )) : <p className="text-sm text-muted-foreground">No device connected.</p>}
       </Card>
-      <p className="mt-4 text-sm text-muted-foreground">Manual outputs require your technician PIN and Bluetooth. Device safety interlocks remain enabled. Remote control requires fresh server telemetry.</p>
+      <p className="mt-4 text-sm text-muted-foreground">Manual outputs require technician authorization. Remote Service Mode requires compatible firmware and fresh device status.</p>
       {owner && <ShareDevice key={owner.id} deviceId={owner.id} />}
       <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold text-primary">Manage devices</summary><CloudDevicePicker /></details>
-      <details className="mt-4"><summary className="cursor-pointer text-xs text-muted-foreground">Advanced connection recovery</summary><CloudRegistration /></details>
+      {owner && <details className="mt-4"><summary className="cursor-pointer text-xs text-muted-foreground">Advanced connection recovery (owner only)</summary><CloudRegistration /></details>}
+      <ChangePassword />
       <div className="mt-4 space-y-3">
         <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
         <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>

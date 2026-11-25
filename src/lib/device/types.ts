@@ -60,6 +60,7 @@ export interface DeviceSnapshot {
   ip?: string | null;
   rawState?: string | null;
   serviceMode?: boolean | null;
+  remoteService?: boolean;
   statusIssue?: string | null;
   /** Outputs as REPORTED by the device. */
   reportedOutputs: Partial<Record<OutputKey, boolean>>;
@@ -71,7 +72,7 @@ export interface DeviceSnapshot {
 export interface DeviceService {
   kind: "demo" | "cloud" | "ble";
   load(): Promise<DeviceSnapshot>;
-  send(command: CommandKind, payload?: DeviceCommand["payload"]): Promise<DeviceCommand>;
+  send(command: CommandKind, payload?: DeviceCommand["payload"], authorization?: { pin: string }): Promise<DeviceCommand>;
   /** BLE only: open the Bluetooth link. Must be triggered by a user tap. */
   connect?(): Promise<void>;
   provisionWifi?(ssid: string, password: string, onStep: (message: string) => void): Promise<void>;

@@ -33,8 +33,8 @@ it.each(["START", "CLEAN"] as const)("refuses %s while not READY or same command
     expect(request).toHaveBeenCalledTimes(1);
   }
 });
-it.each(["SET_OUTPUT", "ALL_OFF"] as const)("rejects cloud %s without any request", async command => {
-  await expect(createCloudService("device").send(command)).rejects.toThrow("Manual outputs and Service Mode are only available over Bluetooth near the unit");
+it.each(["SET_OUTPUT", "ALL_OFF"] as const)("rejects cloud %s without a PIN or any request", async command => {
+  await expect(createCloudService("device").send(command)).rejects.toThrow("A technician Service PIN is required");
   expect(request).not.toHaveBeenCalled();
 });
 it.each([0, 90_001, null])("enables registration remote control only for live telemetry (age %s)", async age => {
@@ -56,4 +56,16 @@ it.each(["acknowledged", "rejected", "expired", "superseded"])("reads actual %s 
   request.mockResolvedValueOnce(respond(status())).mockResolvedValueOnce(respond({ command: queued("START") })).mockResolvedValueOnce(respond(status(0, "READY", [{ ...queued("START"), status: outcome, device_message: "Firmware outcome" }])));
   await service.send("START");
   expect((await service.load()).commands).toMatchObject([{ id: "command", status: outcome, deviceMessage: "Firmware outcome" }]);
+});
+
+it("queues a technician command with a PIN separately from the command payload", async () => {
+  const data = status();
+  request.mockResolvedValueOnce(respond({...data, status: {...data.status, remote_service: true, raw_state: "STOPPED", service_mode: false}})).mockResolvedValueOnce(respond({command: queued("SET_OUTPUT")}));
+  await createCloudService("device").send("SET_OUTPUT", {output:"ec_pump", on:true}, {pin:"1234"});
+  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({command:"SET_OUTPUT",payload:{output:"ec_pump",on:true},pin:"1234"});
+});
+it("refuses manual commands on older firmware even with a PIN", async () => {
+  request.mockResolvedValue(respond(status()));
+  await expect(createCloudService("device").send("ALL_OFF", {}, {pin:"1234"})).rejects.toThrow("compatible firmware");
+  expect(request).toHaveBeenCalledTimes(1);
 });
