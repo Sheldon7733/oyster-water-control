@@ -67,7 +67,7 @@ function Home() {
   const recentCommands = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10) ?? [];
 
   const connectionText = online
-    ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Device online"
+    ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Wi-Fi connected · Cloud online"
     : s?.connection === "offline"
       ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
       : isBle ? "Bluetooth connected — waiting for live status" : "Waiting for first server report";
@@ -99,6 +99,9 @@ function Home() {
         <p className="text-xs text-muted-foreground">{online ? "Runtime" : "Last reported runtime"}</p>
         {s?.rawState && <p className="mt-1 text-xs text-muted-foreground">{s.rawState.replaceAll("_", " ")}</p>}
         <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>{connectionText}</p>
+        {isBle && online && typeof s?.wifiConnected === "boolean" && (
+          <p className="mt-2 text-sm">{s.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"}</p>
+        )}
         {service.kind === "cloud" && s?.lastSeenAt && <p className="mt-2 text-xs text-muted-foreground">Last server report: {new Date(s.lastSeenAt).toLocaleString()}{!online ? " — stale" : " — fresh"}</p>}
         {service.kind === "cloud" && <p className="mt-2 text-xs text-muted-foreground">Wi-Fi control selected</p>}
       </Card>
