@@ -1,9 +1,10 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Play, Square, Sparkles, Bluetooth } from "lucide-react";
+import { Play, Square, Sparkles, Bluetooth, Wifi } from "lucide-react";
 import { AppShell, Card } from "@/components/oyster/AppShell";
 import { AlarmRow, StateBadge } from "@/components/oyster/bits";
+import { CloudDevicePicker } from "@/components/oyster/CloudDevicePicker";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
 import { automaticControlsAllowed, cloudCommandAllowed, deviceMode, effectiveStatus, formatRuntime } from "@/lib/device/commands";
@@ -16,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/home")({
 });
 
 function Home() {
-  const { ready, service, snapshot, error, isDemo, refresh, connectBle } = useDevice();
+  const { ready, service, snapshot, error, isDemo, refresh, connectBle, selection, ownedCloudDevices, useWifiControl } = useDevice();
   const [busy, setBusy] = useState<CommandKind | null>(null);
   const [connecting, setConnecting] = useState(false);
   const isBle = service?.kind === "ble";
@@ -28,6 +29,7 @@ function Home() {
         <Card>
           <p className="text-muted-foreground">No OYSTER unit is connected to your account yet.</p>
           <Button asChild size="lg" className="mt-4 w-full"><Link to="/connect">Connect a device</Link></Button>
+          <CloudDevicePicker />
         </Card>
       </AppShell>
     );
@@ -76,6 +78,20 @@ function Home() {
     <AppShell>
       {error && <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
+      {!isDemo && <Card className="mb-4">
+        <p className="mb-2 text-sm font-semibold text-primary">{snapshot?.name ?? "OYSTER unit"}</p>
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant={isBle ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || (isBle && !!snapshot?.bleConnected)} onClick={connect}><Bluetooth />Bluetooth<span className="text-xs font-normal">Nearby control</span></Button>
+          <Button variant={selection.mode === "cloud" ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || selection.mode === "cloud"} onClick={async () => {
+            const match = ownedCloudDevices.find(d => d.hardware_id.toLowerCase() === snapshot?.hardwareId.toLowerCase());
+            if (!match) { toast.info("Connect your unit to Wi-Fi or select it below."); return; }
+            setConnecting(true); try { await useWifiControl(match.id); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not switch connection"); } finally { setConnecting(false); }
+          }}><Wifi />Remote Control<span className="text-xs font-normal">From anywhere</span></Button>
+        </div>
+        <p className="mt-3 text-sm text-muted-foreground">Wi-Fi: {snapshot?.wifiSsid ?? "Not reported"}{snapshot?.connection === "online" && (selection.mode === "cloud" || snapshot?.wifiConnected) ? " · Connected" : ""}</p>
+        <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>
+        <details className="mt-2"><summary className="cursor-pointer text-sm text-primary">Your devices</summary><CloudDevicePicker /></details>
+      </Card>}
       {isBle && !online && (
         <Card className="mb-4">
           <p className="text-sm font-semibold text-primary">
@@ -103,7 +119,7 @@ function Home() {
           <p className="mt-2 text-sm">{s.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"}</p>
         )}
         {service.kind === "cloud" && s?.lastSeenAt && <p className="mt-2 text-xs text-muted-foreground">Last server report: {new Date(s.lastSeenAt).toLocaleString()}{!online ? " — stale" : " — fresh"}</p>}
-        {service.kind === "cloud" && <p className="mt-2 text-xs text-muted-foreground">Wi-Fi control selected</p>}
+        {service.kind === "cloud" && <p className="mt-2 text-xs text-muted-foreground">Remote Control selected</p>}
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
@@ -129,6 +145,7 @@ function Home() {
         The unit's own emergency stop and local controls always take priority.
       </p>
 
+      <Button asChild variant="outline" className="mt-4 w-full"><Link to="/service">Service Mode (technician)</Link></Button>
       <Card className="mt-4">
         <div className="flex items-center justify-between">
           <h2 className="font-bold text-primary">Recent alarms</h2>

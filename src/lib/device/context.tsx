@@ -20,6 +20,7 @@ interface Ctx {
   refresh(): Promise<void>;
   /** BLE mode: open the Bluetooth link (call from a user tap). */
   connectBle(): Promise<void>;
+  setupRemote(onStep: (message: string) => void): Promise<void>;
   provisionWifi(ssid: string, password: string, onStep: (message: string) => void): Promise<void>;
   ownedCloudDevices: OwnedCloudDevice[];
   cloudListError: string | null;
@@ -66,9 +67,11 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     (async () => {
       let sel: Selection = { mode: "none" };
+      let hasSavedSelection = false;
       try {
         const raw = localStorage.getItem(KEY);
         if (raw) {
+          hasSavedSelection = true;
           const stored = JSON.parse(raw);
           if (stored.mode === "ble" || stored.mode === "demo" || stored.mode === "none") sel = { mode: stored.mode };
           else if (stored.mode === "cloud" && typeof stored.id === "string") sel = { mode: "cloud", id: stored.id };
@@ -79,7 +82,8 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       try {
         const devices = await reloadCloudDevices();
         if (sel.mode === "cloud" && !devices.some(d => sel.mode === "cloud" && d.id === sel.id)) sel = { mode: "none" };
-      } catch { /* A saved cloud selection can fail closed on load and be retried; never fall back to BLE. */ }
+        if (!hasSavedSelection && devices.length === 1) sel = { mode: "cloud", id: devices[0].id };
+      } catch { if (sel.mode === "cloud") sel = { mode: "none" }; }
       if (cancelled) return;
       selectionRef.current = sel;
       setSelection(sel);
@@ -206,13 +210,38 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
   }, [select]);
 
   const provisionWifi = useCallback(async (ssid: string, password: string, onStep: (message: string) => void) => {
-    await bleService.provisionWifi?.(ssid, password, onStep);
-    setSnapshot(await bleService.load());
+    if (selectionRef.current.mode !== "ble" || !bleService.provisionWifi) throw new Error("Pair your unit over Bluetooth first.");
+    await bleService.provisionWifi(ssid, password, onStep);
+    if (selectionRef.current.mode === "ble") setSnapshot(await bleService.load());
   }, []);
+
+  const setupRemote = useCallback(async (onStep: (message: string) => void) => {
+    if (selectionRef.current.mode !== "ble") throw new Error("Pair your unit over Bluetooth first.");
+    const current = await bleService.load();
+    if (!current.bleConnected || !/^OYSTER-ESP32-[A-Fa-f0-9]{6,16}$/.test(current.hardwareId)) throw new Error("Pair a valid OYSTER unit first.");
+    onStep("Connecting your unit to your account…");
+    const existing = matchingOwnedDevice(await reloadCloudDevices(), current.hardwareId);
+    // Retry a credential write from this session before considering registration.
+    if (credentials.device?.hardwareId === current.hardwareId) await provisionCloudCredentials("retry", onStep);
+    else if (!existing) {
+      const result = await registerCloudDevice(current.hardwareId, current.name).catch((error: unknown) => {
+        if (error instanceof Error && /already registered/i.test(error.message)) throw new Error("This unit belongs to another account. Ask its owner to share access with your email, then retry.");
+        throw error;
+      });
+      credentials.save(current.hardwareId, result);
+      setCloudProvisioning({ hardwareId: current.hardwareId, id: result.device.id, saved: false });
+      await provisionCloudCredentials("retry", onStep);
+    }
+    const matching = matchingOwnedDevice(await reloadCloudDevices(), current.hardwareId);
+    if (!matching) throw new Error("Your unit could not be linked. Try again.");
+    if (selectionRef.current.mode !== "ble" || (await bleService.load()).hardwareId !== current.hardwareId) throw new Error("The selected unit changed during setup.");
+    onStep("Unit linked. Waiting for its first online report…");
+    await useWifiControl(matching.id);
+  }, [credentials, provisionCloudCredentials, reloadCloudDevices, useWifiControl]);
 
   return (
     <DeviceCtx.Provider
-      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh, connectBle, provisionWifi,
+      value={{ ready, selection, service, snapshot, error, isDemo: selection.mode === "demo", select, refresh, connectBle, provisionWifi, setupRemote,
         ownedCloudDevices, cloudListError, reloadCloudDevices, useWifiControl, checkCloud, cloudProvisioning, provisionCloudCredentials }}
     >
       {children}

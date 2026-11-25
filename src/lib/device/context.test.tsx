@@ -24,6 +24,22 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("deliberate cloud selection through DeviceProvider", () => {
+  it("opens a single authorized cloud unit on a fresh login without pairing", async () => {
+    mount(); await waitFor(() => expect(getContext().selection).toEqual({ mode: "cloud", id: "owner-uuid" }));
+    expect(mocks.ble.connect).not.toHaveBeenCalled(); expect(mocks.cloud.send).not.toHaveBeenCalled();
+  });
+  it("keeps the device chooser for a fresh login with multiple authorized units", async () => {
+    mocks.list.mockResolvedValue([ownerDevice, { ...ownerDevice, id: "second-unit" }]);
+    mount(); await waitFor(() => expect(getContext().ready).toBe(true));
+    expect(getContext().selection.mode).toBe("none");
+  });
+  it("uses existing registration without rotating device credentials during setup", async () => {
+    localStorage.setItem("oyster.selection", JSON.stringify({ mode: "ble" })); mount();
+    await waitFor(() => expect(getContext().ready).toBe(true));
+    await act(async () => { await getContext().setupRemote(() => {}); });
+    expect(getContext().selection).toEqual({ mode: "cloud", id: "owner-uuid" });
+    expect(mocks.register).not.toHaveBeenCalled(); expect(mocks.rotate).not.toHaveBeenCalled();
+  });
   it("keeps BLE selected after an owned cloud registration check until explicit choice", async () => {
     localStorage.setItem("oyster.selection", JSON.stringify({ mode: "ble" })); mount();
     await waitFor(() => expect(getContext().snapshot?.runtimeSeconds).toBe(42));

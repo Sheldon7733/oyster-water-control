@@ -160,7 +160,15 @@ export async function rotateCloudDeviceToken(hardwareId: string): Promise<CloudP
   });
 }
 
-export async function listCloudDevices(): Promise<Array<{ id: string; name: string; hardware_id: string }>> {
-  const result = await appApi<{ devices: Array<{ id: string; name: string; hardware_id: string }> }>("app-devices");
+export async function listCloudDevices(): Promise<Array<{ id: string; name: string; hardware_id: string; access?: "owner" | "shared" }>> {
+  const result = await appApi<{ devices: Array<{ id: string; name: string; hardware_id: string; access?: "owner" | "shared" }> }>("app-devices");
   return result.devices ?? [];
+}
+
+export async function listSharedEmails(deviceId: string): Promise<string[]> {
+  const result = await appApi<{ emails: string[] }>(`app-access?device_id=${encodeURIComponent(deviceId)}`);
+  return result.emails;
+}
+export async function changeSharedAccess(deviceId: string, email: string, action: "grant" | "revoke"): Promise<void> {
+  await appApi(`app-access?device_id=${encodeURIComponent(deviceId)}`, { method: "POST", body: JSON.stringify({ email, action }) });
 }

@@ -1,7 +1,7 @@
 import type { CloudProvisioningResult } from "./cloud";
 import type { DeviceService } from "./types";
 
-export interface OwnedCloudDevice { id: string; name: string; hardware_id: string }
+export interface OwnedCloudDevice { id: string; name: string; hardware_id: string; access?: "owner" | "shared" }
 
 export function matchingOwnedDevice(devices: OwnedCloudDevice[], hardwareId: string) {
   return devices.find(d => d.hardware_id.toLowerCase() === hardwareId.toLowerCase()) ?? null;

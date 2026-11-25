@@ -17,7 +17,7 @@ export const Route = createFileRoute("/_authenticated/connect")({
 
 function Connect() {
   const support = bleSupport();
-  const { select, snapshot, connectBle, provisionWifi } = useDevice();
+  const { select, snapshot, connectBle, provisionWifi, setupRemote } = useDevice();
   const navigate = useNavigate();
   const session = snapshot?.bleConnected ? snapshot : null;
   const [step, setStep] = useState("");
@@ -42,8 +42,8 @@ function Connect() {
     try {
       await provisionWifi(ssid.trim(), pw, setStep);
       setPw("");
-      setStep("ESP32 confirmed Wi-Fi. Bluetooth remains connected.");
-      toast.success("Wi-Fi connected. Live control stays on Bluetooth.");
+      await setupRemote(setStep);
+      toast.success("Unit linked. Remote controls become available when the unit reports online.");
       navigate({ to: "/home" });
     } catch (e) { setErr(e instanceof Error ? e.message : "Setup failed"); }
     finally { setBusy(false); }
@@ -55,7 +55,7 @@ function Connect() {
         <ol className="mb-4 space-y-1 text-sm text-muted-foreground">
           <li className={session ? "text-success font-semibold" : ""}>1. Pair with your unit over Bluetooth</li>
           <li>2. Send your Wi-Fi details</li>
-          <li>3. Unit confirms it joined Wi-Fi</li>
+          <li>3. Link your unit for remote control</li>
         </ol>
         {!support.ok ? (
           <p className="rounded-xl bg-muted p-3 text-sm">{support.reason}</p>
@@ -64,9 +64,11 @@ function Connect() {
         ) : (
           <form onSubmit={provision} className="space-y-3">
             <p className="text-sm">Paired: <b>{session.name}</b></p>
+            {session.wifiSsid && <p className="text-sm text-muted-foreground">Connected Wi-Fi: {session.wifiSsid}</p>}
+            {session.wifiConnected && <Button type="button" variant="outline" className="w-full" disabled={busy} onClick={async () => { setBusy(true); setErr(""); try { await setupRemote(setStep); navigate({ to: "/home" }); } catch (e) { setErr(e instanceof Error ? e.message : "Setup failed"); } finally { setBusy(false); } }}>Keep current Wi-Fi and continue</Button>}
             <div className="space-y-1.5"><Label htmlFor="ssid">Wi-Fi name</Label><Input id="ssid" className="h-11" value={ssid} onChange={(e) => setSsid(e.target.value)} /></div>
             <div className="space-y-1.5"><Label htmlFor="pw">Wi-Fi password</Label><Input id="pw" type="password" className="h-11" value={pw} onChange={(e) => setPw(e.target.value)} /></div>
-            <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Working…" : "Send to device"}</Button>
+            <Button type="submit" size="lg" className="w-full" disabled={busy}>{busy ? "Connecting…" : "Connect to Wi-Fi"}</Button>
           </form>
         )}
         {step && <p className="mt-3 text-sm text-primary">{step}</p>}
@@ -87,7 +89,7 @@ function Connect() {
         </Button>
       </Card>
       <Card className="mt-4">
-        <h2 className="font-bold text-primary">Remote Wi-Fi control status</h2>
+        <h2 className="font-bold text-primary">Remote Control</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Remote Start, Stop and Clean require fresh server telemetry. Bluetooth is not needed for a registered Wi-Fi unit.
         </p>
