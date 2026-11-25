@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createCloudService, listCloudDevices, registerCloudDevice, rotateCloudDeviceToken } from "./cloud";
+import { createCloudService, claimReleasedUnit, listCloudDevices, registerCloudDevice, rotateCloudDeviceToken } from "./cloud";
 import { createBleService } from "./bleService";
 import { demoService, resetDemo } from "./demo";
 import type { DeviceService, DeviceSnapshot } from "./types";
@@ -223,9 +223,9 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     const existing = matchingOwnedDevice(await reloadCloudDevices(), current.hardwareId);
     // Retry a credential write from this session before considering registration.
     if (credentials.device?.hardwareId === current.hardwareId) await provisionCloudCredentials("retry", onStep);
-    else if (!existing) {
+    else if (!existing && !(await claimReleasedUnit(current.hardwareId))) {
       const result = await registerCloudDevice(current.hardwareId, current.name).catch((error: unknown) => {
-        if (error instanceof Error && /already registered/i.test(error.message)) throw new Error("This unit belongs to another account. Ask its owner to share access with your email, then retry.");
+        if (error instanceof Error && /already registered/i.test(error.message)) throw new Error("This unit is linked to another account. On this browser, sign in to the original account and choose Sign out & transfer unit in Settings, then pair again.");
         throw error;
       });
       credentials.save(current.hardwareId, result);

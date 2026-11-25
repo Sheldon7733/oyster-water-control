@@ -1,3 +1,6 @@
+import { useState } from "react";
+import { toast } from "sonner";
+import { releaseForNextAccount } from "@/lib/device/cloud";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { AppShell, Card } from "@/components/oyster/AppShell";
 import { Button } from "@/components/ui/button";
@@ -25,12 +28,18 @@ function Settings() {
 
   const owner = ownedCloudDevices.find(d => d.access === "owner" && (selection.mode === "cloud" ? d.id === selection.id : d.hardware_id === snapshot?.hardwareId));
 
-  async function signOut() {
+  const [signingOut, setSigningOut] = useState(false);
+  async function signOut(transfer = false) {
+    setSigningOut(true);
+    try {
+    if (transfer && owner) await releaseForNextAccount(owner.hardware_id);
     await qc.cancelQueries();
     qc.clear();
     clearDeviceSelection();
-    await supabase.auth.signOut();
+    const {error} = await supabase.auth.signOut();
+    if (error) throw error;
     navigate({ to: "/auth", replace: true });
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Sign out failed"); } finally { setSigningOut(false); }
   }
 
   return (
@@ -51,7 +60,8 @@ function Settings() {
         <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>
         {isDemo && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Leave demo mode</Button>}
         {(selection.mode === "ble" || selection.mode === "cloud") && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Forget this unit</Button>}
-        <Button variant="ghost" className="w-full" onClick={signOut}>Sign out</Button>
+        {owner && <><Button variant="outline" className="w-full" disabled={signingOut} onClick={() => void signOut(true)}>Sign out & transfer unit</Button><p className="text-xs text-muted-foreground">Stop the unit first. The next verified account on this browser can pair and take ownership within 24 hours; previous shared access is removed.</p></>}
+        <Button variant="ghost" className="w-full" disabled={signingOut} onClick={() => void signOut()}>Sign out</Button>
       </div>
     </AppShell>
   );

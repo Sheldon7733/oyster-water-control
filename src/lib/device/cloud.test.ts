@@ -33,10 +33,6 @@ it.each(["START", "CLEAN"] as const)("refuses %s while not READY or same command
     expect(request).toHaveBeenCalledTimes(1);
   }
 });
-it.each(["SET_OUTPUT", "ALL_OFF"] as const)("rejects cloud %s without a PIN or any request", async command => {
-  await expect(createCloudService("device").send(command)).rejects.toThrow("A technician Service PIN is required");
-  expect(request).not.toHaveBeenCalled();
-});
 it.each([0, 90_001, null])("enables registration remote control only for live telemetry (age %s)", async age => {
   request.mockResolvedValue(respond(status(age)));
   expect(await createCloudService("device").cloudRegistration?.()).toMatchObject({ remoteEnabled: age === 0 });
@@ -58,13 +54,13 @@ it.each(["acknowledged", "rejected", "expired", "superseded"])("reads actual %s 
   expect((await service.load()).commands).toMatchObject([{ id: "command", status: outcome, deviceMessage: "Firmware outcome" }]);
 });
 
-it("queues a technician command with a PIN separately from the command payload", async () => {
+it("queues an owner command without a separate PIN", async () => {
   const data = status();
   request.mockResolvedValueOnce(respond({...data, status: {...data.status, remote_service: true, raw_state: "STOPPED", service_mode: false}})).mockResolvedValueOnce(respond({command: queued("SET_OUTPUT")}));
-  await createCloudService("device").send("SET_OUTPUT", {output:"ec_pump", on:true}, {pin:"1234"});
-  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({command:"SET_OUTPUT",payload:{output:"ec_pump",on:true},pin:"1234"});
+  await createCloudService("device").send("SET_OUTPUT", {output:"ec_pump", on:true});
+  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({command:"SET_OUTPUT",payload:{output:"ec_pump",on:true}});
 });
-it("refuses manual commands on older firmware even with a PIN", async () => {
+it("refuses manual commands on older firmware without capability", async () => {
   request.mockResolvedValue(respond(status()));
   await expect(createCloudService("device").send("ALL_OFF", {}, {pin:"1234"})).rejects.toThrow("compatible firmware");
   expect(request).toHaveBeenCalledTimes(1);

@@ -106,9 +106,9 @@ export function createCloudService(deviceId: string): DeviceService {
         };
       }
     },
-    async send(command, payload = {}, authorization) {
+    async send(command, payload = {}) {
       const manual = command === "SET_OUTPUT" || command === "ALL_OFF";
-      if (manual && !/^\d{4,12}$/.test(authorization?.pin ?? "")) throw new Error("A technician Service PIN is required.");
+
       const current = await this.load();
       if (current.connection !== "online") throw new Error(REMOTE_DISABLED_MESSAGE);
       if (!cloudCommandAllowed(current, command)) {
@@ -118,7 +118,7 @@ export function createCloudService(deviceId: string): DeviceService {
       // Fail closed unless the server confirms fresh telemetry and ownership.
       const result = await appApi<{ command: Parameters<typeof toCommand>[0] }>(
         `app-commands?device_id=${encodeURIComponent(deviceId)}`,
-        { method: "POST", body: JSON.stringify({ command, payload, ...(manual ? { pin: authorization!.pin } : {}) }) },
+        { method: "POST", body: JSON.stringify({ command, payload }) },
       );
       const queued = toCommand(result.command);
       if (command === "STOP") {
@@ -177,4 +177,19 @@ export async function listSharedEmails(deviceId: string): Promise<string[]> {
 }
 export async function changeSharedAccess(deviceId: string, email: string, action: "grant" | "revoke"): Promise<void> {
   await appApi(`app-access?device_id=${encodeURIComponent(deviceId)}`, { method: "POST", body: JSON.stringify({ email, action }) });
+}
+
+// Browser-local, one-time handover. The server stores only the hash.
+const HANDOVER_KEY = "oyster.handover";
+export async function releaseForNextAccount(hardwareId: string) {
+  const code = Array.from(crypto.getRandomValues(new Uint8Array(24)), b => b.toString(16).padStart(2,"0")).join("");
+  await appApi("app-handover", {method:"POST",body:JSON.stringify({action:"release",hardware_id:hardwareId,code})});
+  localStorage.setItem(HANDOVER_KEY, JSON.stringify({hardwareId,code}));
+}
+export async function claimReleasedUnit(hardwareId: string): Promise<boolean> {
+  let saved: {hardwareId?:string;code?:string};
+  try { saved = JSON.parse(localStorage.getItem(HANDOVER_KEY) ?? "{}"); } catch { return false; }
+  if (saved.hardwareId !== hardwareId || !saved.code) return false;
+  await appApi("app-handover",{method:"POST",body:JSON.stringify({action:"claim",hardware_id:hardwareId,code:saved.code})});
+  localStorage.removeItem(HANDOVER_KEY); return true;
 }

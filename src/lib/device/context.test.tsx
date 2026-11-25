@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => {
   return { base, ble, cloud, list: vi.fn(), create: vi.fn(() => cloud), register: vi.fn(), rotate: vi.fn() };
 });
 vi.mock("./bleService", () => ({ createBleService: () => mocks.ble }));
-vi.mock("./cloud", () => ({ createCloudService: mocks.create, listCloudDevices: mocks.list, registerCloudDevice: mocks.register, rotateCloudDeviceToken: mocks.rotate }));
+vi.mock("./cloud", () => ({ createCloudService: mocks.create, listCloudDevices: mocks.list, claimReleasedUnit: vi.fn(async () => false), registerCloudDevice: mocks.register, rotateCloudDeviceToken: mocks.rotate }));
 
 let current: ReturnType<typeof useDevice> | null = null;
 function Probe() { current = useDevice(); return null; }
