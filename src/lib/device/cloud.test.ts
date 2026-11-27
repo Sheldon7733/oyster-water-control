@@ -58,7 +58,7 @@ it("queues an owner command without a separate PIN", async () => {
   const data = status();
   request.mockResolvedValueOnce(respond({...data, status: {...data.status, remote_service: true, raw_state: "STOPPED", service_mode: false}})).mockResolvedValueOnce(respond({command: queued("SET_OUTPUT")}));
   await createCloudService("device").send("SET_OUTPUT", {output:"ec_pump", on:true});
-  expect(JSON.parse(request.mock.calls[1][1].body)).toEqual({command:"SET_OUTPUT",payload:{output:"ec_pump",on:true}});
+  expect(JSON.parse(request.mock.calls[1]?.[1]?.body ?? "")).toEqual({command:"SET_OUTPUT",payload:{output:"ec_pump",on:true}});
 });
 it("refuses manual commands on older firmware without capability", async () => {
   request.mockResolvedValue(respond(status()));

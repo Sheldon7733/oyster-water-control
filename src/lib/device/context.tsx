@@ -82,7 +82,8 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       try {
         const devices = await reloadCloudDevices();
         if (sel.mode === "cloud" && !devices.some(d => sel.mode === "cloud" && d.id === sel.id)) sel = { mode: "none" };
-        if (!hasSavedSelection && devices.length === 1) sel = { mode: "cloud", id: devices[0].id };
+        const onlyDevice = devices.length === 1 ? devices[0] : undefined;
+        if (!hasSavedSelection && onlyDevice) sel = { mode: "cloud", id: onlyDevice.id };
       } catch { if (sel.mode === "cloud") sel = { mode: "none" }; }
       if (cancelled) return;
       selectionRef.current = sel;
