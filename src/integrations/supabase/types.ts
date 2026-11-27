@@ -222,6 +222,10 @@ export type Database = {
         }
         Returns: boolean
       }
+      oyster_personal_pin: {
+        Args: { _initialize: boolean; _pin: string }
+        Returns: boolean
+      }
       verify_service_pin: { Args: { _pin: string }; Returns: boolean }
     }
     Enums: {
