@@ -63,13 +63,13 @@ describe("private hardware-bound credential retry", () => {
 describe("bounded command waiting refresh", () => {
   const command: DeviceCommand = { id: "command", command: "START", payload: {}, status: "pending", createdAt: new Date(0).toISOString(), expiresAt: new Date(60_000).toISOString() };
   it("refreshes faster only during a pending unexpired command", () => {
-    expect(waitingRefreshDelay([command], 0, 1000)).toBe(2000);
-    expect(waitingRefreshDelay([{ ...command, status: "acknowledged" }], 0, 1000)).toBe(10_000);
+    expect(waitingRefreshDelay([command], 0, 1000)).toBe(750);
+    expect(waitingRefreshDelay([{ ...command, status: "acknowledged" }], 0, 1000)).toBe(5_000);
   });
   it("stops fast waiting at the 60-second command expiry", () => {
-    expect(waitingRefreshDelay([command], 0, 60_000)).toBe(10_000);
+    expect(waitingRefreshDelay([command], 0, 60_000)).toBe(5_000);
   });
   it("caps fast waiting at 70 seconds even if expiry is invalidly extended", () => {
-    expect(waitingRefreshDelay([{ ...command, expiresAt: new Date(999_999).toISOString() }], 0, 70_000)).toBe(10_000);
+    expect(waitingRefreshDelay([{ ...command, expiresAt: new Date(999_999).toISOString() }], 0, 70_000)).toBe(5_000);
   });
 });

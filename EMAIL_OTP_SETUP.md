@@ -1,29 +1,7 @@
-# OYSTER email OTP setup
+# OYSTER sign-in and password recovery
 
-The app signup screen now expects an email one-time password (OTP) instead of asking the user to click a confirmation link. The frontend uses Supabase Auth `verifyOtp` with type `signup`.
+The existing Lovable Cloud authentication service creates an email/password account immediately. The sign-up screen opens Home when Auth returns the new session. Google sign-in requests account selection. Settings displays the email attached to the active session.
 
-## Required Supabase dashboard configuration
+Forgot password requests a recovery link for the entered address. Change password in Settings sends the same link to the signed-in email. Both use the managed authentication sender. Open the latest email link to choose a new password. A normal session or a visit to the recovery URL alone does not open the new-password form.
 
-1. Open the Supabase project used by this app.
-2. Go to **Authentication → Email Templates → Confirm signup**.
-3. Change the template so it displays `{{ .Token }}` rather than linking to `{{ .ConfirmationURL }}`. Example:
-
-   Subject: `Your OYSTER verification code`
-
-   HTML body:
-
-   ```html
-   <h2>Verify your OYSTER account</h2>
-   <p>Enter this one-time code in the OYSTER app to verify your email:</p>
-   <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
-   <p>If you did not create this account, you can ignore this email.</p>
-   ```
-
-4. Save the template. Use a configured SMTP provider in **Authentication → SMTP Settings** for reliable delivery; the app cannot make Supabase deliver email if email sending is not configured or is rate-limited.
-5. Test with a new email address. Existing unverified accounts may need the resend-code action; codes expire and resend is rate-limited.
-
-## Notes
-
-- The app accepts a 6–8 digit code to allow for Supabase template/version differences; Supabase's common email OTP template uses a 6-digit token.
-- This app change does not configure SMTP, change Supabase dashboard settings, or prove delivery. Check Supabase Auth logs and the mail provider's logs if no email arrives.
-- The signup confirmation template controls signup verification. The Magic Link template controls passwordless email sign-in; changing one does not necessarily change the other.
+The app requests a recovery redirect to `/auth?mode=recovery` at the origin where the user requested the email. Keep the intended preview and published origins on the authentication service’s redirect allowlist. Delivery failures and rate limits can be investigated in the managed authentication and email logs.

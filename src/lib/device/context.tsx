@@ -129,19 +129,33 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let waitingStarted: number | null = null;
+    let polling = false;
+    let wakePending = false;
+    let fastUntil = 0;
     const poll = async () => {
+      if (polling) { wakePending = true; return; }
+      polling = true;
       await refresh();
+      polling = false;
       if (cancelled) return;
       const commands = snapshotRef.current?.commands ?? [];
       const pending = commands.some(c => c.status === "pending" && Date.parse(c.expiresAt) > Date.now());
       if (pending && waitingStarted === null) waitingStarted = Date.now();
       if (!pending) waitingStarted = null;
       const delay = service.kind === "cloud" ? waitingRefreshDelay(commands, waitingStarted ?? Date.now()) : service.kind === "demo" ? 1000 : 2000;
-      timer = setTimeout(() => void poll(), delay);
+      const next = wakePending ? 0 : Date.now() < fastUntil ? Math.min(delay, 450) : delay;
+      wakePending = false;
+      timer = setTimeout(() => void poll(), next);
     };
     void poll();
     // BLE pushes status notifications; poll only to age out stale status/runtime.
-    const off = service.onUpdate?.(() => void refresh());
+    const off = service.onUpdate?.(() => {
+      if (service.kind !== "cloud") { void refresh(); return; }
+      // Acknowledgement can precede the following controller state report.
+      fastUntil = Date.now() + 6000;
+      clearTimeout(timer);
+      void poll();
+    });
     return () => {
       cancelled = true;
       off?.();

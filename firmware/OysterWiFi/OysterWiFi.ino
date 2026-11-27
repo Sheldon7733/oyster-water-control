@@ -157,9 +157,9 @@ MrY=
 )OYSTERCA";
 static String oysterHardwareId = "";
 
-static const char* FIRMWARE_VERSION = "1.1.0-wifi";
+static const char* FIRMWARE_VERSION = "1.2.0-wifi";
 static const uint32_t TELEMETRY_MS = 5000;
-static const uint32_t POLL_MS = 3000;
+static const uint32_t POLL_MS = 1000;
 
 // Queue items are fixed-size values; the loop owns all plant I/O and NVS writes.
 struct SavedNetwork { char ssid[33]; char password[64]; };
@@ -715,6 +715,32 @@ void setup()
 // MAIN LOOP
 // ============================================================
 
+// The controller is the authority for leaving manual operation. Read the
+// seven output latches after all sequences and local commands have run.
+void reportControllerChanges() {
+  static const uint8_t pins[] = {EC_PUMP_PIN, EC_SMPS_PIN, DOSING_PIN,
+    EO_SMPS_PIN, CLEAN_PUMP_PIN, WATER_VALVE_PIN, DRAIN_VALVES_PIN};
+  uint16_t outputs = 0;
+  for (size_t i = 0; i < sizeof(pins); ++i) {
+    if (digitalRead(pins[i]) == RELAY_ON) outputs |= (1u << i);
+  }
+  if (serviceMode && systemState == STOPPED && outputs == 0) {
+    serviceMode = false;
+    remoteManualActive = false;
+  }
+  const uint32_t status = outputs | (uint32_t(systemState) << 10)
+    | (uint32_t(serviceMode) << 7) | (uint32_t(polyLow) << 8)
+    | (uint32_t(overflowActive) << 9);
+  static uint32_t previous = UINT32_MAX;
+  if (status != previous) {
+    previous = status;
+    reportDue = true;
+    lastAppStatus = millis() - 2000;
+  }
+  publishAppStatus();
+  queueReport();
+}
+
 void loop()
 {
 
@@ -739,6 +765,7 @@ void loop()
   updateCleaningSequence();
 
   checkServiceUART();
+  reportControllerChanges();
 
   updateOLED();
 
@@ -2906,8 +2933,6 @@ void serviceConnectivity() {
     reportDue = true;
   }
   maintainWiFi();
-  publishAppStatus();
-  queueReport();
 }
 
 // Supabase returns UTC timestamptz values with optional fractional seconds.
@@ -2924,14 +2949,14 @@ time_t parseUtc(const char* value) {
   return mktime(&t);  // configTime(0, 0, ...) sets TZ to UTC.
 }
 
-// Each request is closed before the next starts, including poll -> ack.
+// Owned exclusively by cloudWorker. Keep one verified connection to the API.
+static WiFiClientSecure cloudSocket;
+static HTTPClient cloudHttp;
 // All DNS, TLS, HTTP parsing and timeouts run outside the plant loop.
 int cloudRequest(const CloudIdentity& identity, const char* path, const char* body, String* response) {
-  WiFiClientSecure client;
-  client.setCACert(OYSTER_ROOT_CA);
-  client.setHandshakeTimeout(8);
-  HTTPClient http;
-  http.setReuse(false);
+  WiFiClientSecure& client = cloudSocket;
+  HTTPClient& http = cloudHttp;
+  http.setReuse(true);
   http.setConnectTimeout(6000);
   http.setTimeout(5000);
   if (!http.begin(client, String(OYSTER_CLOUD_BASE_URL) + path)) return -1;
@@ -2939,8 +2964,18 @@ int cloudRequest(const CloudIdentity& identity, const char* path, const char* bo
   http.addHeader("X-Oyster-Device-ID", identity.id);
   http.addHeader("Content-Type", "application/json");
   int code = body ? http.POST(String(body)) : http.GET();
-  if (response && code == 200) *response = http.getString();
+  if (code >= 200 && code < 300) {
+    // Every successful OYSTER API response is JSON. Consume its full body
+    // before another request can use the same socket.
+    String data = http.getString();
+    if (!data.length() || (http.getSize() >= 0 && int(data.length()) != http.getSize())) {
+      code = HTTPC_ERROR_CONNECTION_LOST;
+    } else if (response) {
+      *response = data;
+    }
+  }
   if (code < 200 || code >= 300) {
+    http.setReuse(false);
     char tlsError[105]{};
     if (code < 0) client.lastError(tlsError, sizeof(tlsError));
     const char* operation = body ? path + 1 : "commands";
@@ -2992,6 +3027,8 @@ bool sendReceipt(const CloudIdentity& identity, const Receipt& r) {
 }
 
 void cloudWorker(void*) {
+  cloudSocket.setCACert(OYSTER_ROOT_CA);
+  cloudSocket.setHandshakeTimeout(8);
   CloudIdentity identity{};
   Receipt recent[12]{};  // Server returns at most 10 pending commands, oldest first.
   size_t nextReceipt = 0;
@@ -3001,8 +3038,9 @@ void cloudWorker(void*) {
   Receipt receipt{};
   char expectedId[37]{};
   for (;;) {
-    vTaskDelay(pdMS_TO_TICKS(100));
+    vTaskDelay(pdMS_TO_TICKS(30));
     if (xQueueReceive(identities, &identity, 0) == pdPASS) {
+      cloudSocket.stop();
       firstReport = true;
       backoffMs = 0;
       waitingForAck = waitingForLoop = false;
@@ -3010,7 +3048,11 @@ void cloudWorker(void*) {
       xQueueReset(remoteCommands);
       xQueueReset(receipts);
     }
-    if (!identity.id[0] || !identity.token[0] || WiFi.status() != WL_CONNECTED) continue;
+    if (WiFi.status() != WL_CONNECTED) {
+      if (cloudSocket.connected()) cloudSocket.stop();
+      continue;
+    }
+    if (!identity.id[0] || !identity.token[0]) continue;
     const time_t now = time(nullptr);
     if (now < 1704067200) {
       static uint32_t lastClockLog = 0;
@@ -3030,19 +3072,12 @@ void cloudWorker(void*) {
       nextReceipt = (nextReceipt + 1) % 12;
       waitingForAck = true;
     }
+    const bool processingReceipt = waitingForAck;
     if (waitingForAck) {
       waitingForAck = !sendReceipt(identity, receipt);
       ok = !waitingForAck;
     }
-    Report report{};
-    if (xQueueReceive(reports, &report, 0) == pdPASS && report.generation == identity.generation) {
-      int code = cloudRequest(identity, "/telemetry", report.json, nullptr);
-      if (code >= 200 && code < 300) {
-        if (firstReport) Serial.printf("Cloud telemetry accepted (HTTP %d).\n", code);
-        firstReport = false;
-      } else ok = false;
-    }
-    if (!firstReport && millis() - previousPoll >= POLL_MS) {
+    if (ok && !processingReceipt && !firstReport && millis() - previousPoll >= POLL_MS) {
       previousPoll = millis();
       RemoteCommand cmd{};
       bool found = false;
@@ -3062,6 +3097,14 @@ void cloudWorker(void*) {
           waitingForLoop = true;
         }
       }
+    }
+    Report report{};
+    if (!waitingForLoop && xQueueReceive(reports, &report, 0) == pdPASS && report.generation == identity.generation) {
+      int code = cloudRequest(identity, "/telemetry", report.json, nullptr);
+      if (code >= 200 && code < 300) {
+        if (firstReport) Serial.printf("Cloud telemetry accepted (HTTP %d).\n", code);
+        firstReport = false;
+      } else ok = false;
     }
     if (ok) backoffMs = 0;
     else {

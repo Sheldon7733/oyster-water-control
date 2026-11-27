@@ -18,7 +18,7 @@ export function ServiceExit() {
     try {
       await service.send("ALL_OFF");
       toast.message(isDemo ? "Simulated ALL_OFF requested" : "ALL_OFF sent — waiting for fresh AUTO / STOPPED status");
-      await refresh();
+      if (service.kind !== "cloud") await refresh();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Could not send ALL_OFF"); }
     finally { setBusy(false); setOpen(false); }
   }

@@ -34,10 +34,10 @@ function Service() {
       if (c.status === "rejected") {
         toast.error(c.deviceMessage ?? "Device rejected the command");
       } else {
-        setRequestedState((prev) => ({ ...prev, [action.key]: action.on }));
+        if (service.kind !== "cloud") setRequestedState((prev) => ({ ...prev, [action.key]: action.on }));
         toast.success(isDemo ? "Sent to simulated unit" : service.kind === "ble" ? `Sent ${action.on ? "ON" : "OFF"} over Bluetooth — firmware safety checks still apply` : "Request queued — waiting for unit");
       }
-      await refresh();
+      if (service.kind !== "cloud") await refresh();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Failed to send command"); }
     setPending(null); setBusy(false);
   }
@@ -49,13 +49,15 @@ function Service() {
       {!service ? <Card><p className="text-sm text-muted-foreground">Connect a device first.</p></Card> : (
         <Card>
           <p className="mb-2 text-sm font-semibold text-primary">Mode: {deviceMode(snapshot)}{isDemo ? " (simulated)" : ""}</p>
-          <p className="mb-3 text-xs text-muted-foreground">Manual ON and OFF enter SERVICE mode. ALL_OFF exits. Remote manual outputs shut down after two minutes without another accepted manual command, a Wi-Fi loss, STOP or a level alarm. Reported states are controller outputs, not independent relay feedback.</p>
+          <p className="mb-3 text-xs text-muted-foreground">Firmware 1.2 returns to AUTO when the last manual output turns off. You can also use All outputs OFF to exit. Remote manual outputs shut down after two minutes without another accepted manual command, a Wi-Fi loss, STOP or a level alarm. Reported states are controller outputs, not independent relay feedback.</p>
           {service.kind === "cloud" && !snapshot?.remoteService && <p className="mb-2 text-sm text-destructive">Remote Service Mode requires ESP32 firmware 1.1.0-wifi. Your unit reports {snapshot?.firmware ?? "unknown"}.</p>}
           {service.kind === "cloud" && !snapshot?.remoteService && <Button className="mb-3 w-full" variant="outline" onClick={async () => {try {await connectBle();} catch(e) {toast.error(e instanceof Error ? e.message : "Bluetooth connection failed");}}}>Use nearby Bluetooth for Service Mode</Button>}
           {OUTPUTS.map((o) => {
             const reported = snapshot?.reportedOutputs[o.key];
             const r = req[o.key];
-            const checked = r?.on ?? requestedState[o.key] ?? !!reported;
+            const checked = service.kind === "cloud"
+              ? (r?.status === "pending" ? r.on : !!reported)
+              : r?.on ?? requestedState[o.key] ?? !!reported;
             const locked = o.key === "eo_smps" && !snapshot?.eoSmpsEnabled;
             return (
               <div key={o.key} className="flex items-center justify-between border-b py-3 last:border-0">

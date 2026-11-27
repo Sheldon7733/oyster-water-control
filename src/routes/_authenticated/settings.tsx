@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { releaseForNextAccount } from "@/lib/device/cloud";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
@@ -22,6 +22,11 @@ function Settings() {
   const { snapshot, isDemo, select, selection, ownedCloudDevices } = useDevice();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const [email, setEmail] = useState("");
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => setEmail(session?.user.email ?? ""));
+    return () => data.subscription.unsubscribe();
+  }, []);
   const rows: [string, string][] = snapshot
     ? [["Name", snapshot.name], ["Device ID", snapshot.hardwareId], ["Firmware", snapshot.firmware ?? "Unknown"], ["Wi-Fi network", snapshot.wifiSsid ?? "Not reported"], ["ESP32 IP", snapshot.ip ?? "Not reported"], ["EO SMPS", snapshot.eoSmpsEnabled ? "Available — firmware interlocks apply" : "Disabled"]]
     : [];
@@ -54,7 +59,7 @@ function Settings() {
       {owner && <ShareDevice key={owner.id} deviceId={owner.id} />}
       <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold text-primary">Manage devices</summary><CloudDevicePicker /></details>
       {owner && <details className="mt-4"><summary className="cursor-pointer text-xs text-muted-foreground">Advanced connection recovery (owner only)</summary><CloudRegistration /></details>}
-      <ChangePassword />
+      {email && <section className="mt-4"><p className="text-sm">Signed in as <strong>{email}</strong></p><ChangePassword key={email} email={email} /></section>}
       <div className="mt-4 space-y-3">
         <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
         <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>

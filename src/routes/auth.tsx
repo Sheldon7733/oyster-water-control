@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { z } from "zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,11 +8,12 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/oyster/Logo";
 import { supabase } from "@/integrations/supabase/client";
 import { lovable } from "@/integrations/lovable";
+import { PasswordRecovery } from "@/components/oyster/PasswordRecovery";
 import { Eye, EyeOff } from "lucide-react";
 import { authErrorMessage } from "@/lib/auth-errors";
 
 export const Route = createFileRoute("/auth")({
-  validateSearch: z.object({ mode: z.enum(["signin", "signup"]).optional() }),
+  validateSearch: z.object({ mode: z.enum(["signin", "signup", "recovery"]).optional() }),
   head: () => ({
     meta: [
       { title: "Sign in — OYSTER" },
@@ -34,52 +35,14 @@ const schema = z.object({
 function AuthPage() {
   const search = Route.useSearch();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<"signin" | "signup">(search.mode ?? "signin");
+  const [mode, setMode] = useState<"signin" | "signup" | "recovery">(search.mode ?? "signin");
+  useEffect(() => { if (search.mode === "recovery") setMode("recovery"); }, [search.mode]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [otp, setOtp] = useState("");
-  const [verifyBusy, setVerifyBusy] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [notice, setNotice] = useState("");
-  const [resendBusy, setResendBusy] = useState(false);
-  const [resendAfter, setResendAfter] = useState(0);
-
-  async function resend() {
-    if (Date.now() < resendAfter) { setNotice("Please wait a minute before requesting another confirmation."); return; }
-    const parsed = schema.shape.email.safeParse(email);
-    if (!parsed.success) { setErrors({ email: "Enter your email to resend confirmation." }); return; }
-    setResendBusy(true); setNotice("");
-    try {
-      const { error } = await supabase.auth.resend({ type: "signup", email: parsed.data, options: { emailRedirectTo: window.location.origin } });
-      if (error) throw error;
-      setResendAfter(Date.now() + 60000);
-      setNotice("If this account needs verification, a new one-time code is on its way. Check spam too.");
-    } catch (e) { setNotice(authErrorMessage(e)); }
-    finally { setResendBusy(false); }
-  }
-
-  async function verifyCode(e: FormEvent) {
-    e.preventDefault();
-    const code = otp.trim();
-    if (!/^\d{6,8}$/.test(code)) {
-      setNotice("Enter the verification code from your email.");
-      return;
-    }
-    setVerifyBusy(true);
-    setNotice("");
-    try {
-      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: "signup" });
-      if (error) throw error;
-      navigate({ to: "/home" });
-    } catch (err) {
-      setNotice(authErrorMessage(err));
-    } finally {
-      setVerifyBusy(false);
-    }
-  }
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -99,7 +62,10 @@ function AuthPage() {
         });
         if (error) throw error;
         if (data.session) navigate({ to: "/home" });
-        else setSent(true);
+        else {
+          setMode("signin");
+          setNotice("Sign in with this email and password. If you already have an account, you can use Forgot password.");
+        }
       } else {
         const { error } = await supabase.auth.signInWithPassword(parsed.data);
         if (error) throw error;
@@ -107,14 +73,13 @@ function AuthPage() {
       }
     } catch (err) {
       setNotice(authErrorMessage(err));
-      if (err instanceof Error && /email not confirmed/i.test(err.message)) setSent(true);
     } finally {
       setBusy(false);
     }
   }
 
   async function google() {
-    const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin });
+    const res = await lovable.auth.signInWithOAuth("google", { redirect_uri: window.location.origin, extraParams: { prompt: "select_account" } });
     if (res.error) {
       toast.error(res.error.message ?? "Google sign-in failed");
       return;
@@ -127,27 +92,17 @@ function AuthPage() {
     <div className="mx-auto flex min-h-screen max-w-md flex-col px-6 py-10">
       <Logo />
       <div className="mt-10 card-surface p-6">
-        {sent ? (
+        {mode === "recovery" ? (
           <div className="space-y-4">
-            <h1 className="text-xl font-bold text-primary">Verify your email</h1>
-            <p className="text-sm text-muted-foreground">
-              Enter the one-time code sent to <b>{email}</b>. Check your spam folder too.
-            </p>
-            <form onSubmit={verifyCode} className="space-y-3">
-              <Label htmlFor="email-otp">Email verification code</Label>
-              <Input id="email-otp" inputMode="numeric" autoComplete="one-time-code" maxLength={8} className="h-12 text-center text-xl tracking-[0.3em]" value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))} placeholder="123456" />
-              <Button type="submit" size="lg" className="w-full" disabled={verifyBusy}>{verifyBusy ? "Verifying…" : "Verify email"}</Button>
-            </form>
-            <Button variant="outline" className="w-full" disabled={resendBusy} onClick={resend}>{resendBusy ? "Sending…" : "Resend code"}</Button>
-            <Button variant="ghost" className="w-full" onClick={() => { setSent(false); setOtp(""); setMode("signin"); setNotice(""); }}>
-              Back to sign in
-            </Button>
+            <h1 className="text-xl font-bold text-primary">Reset password</h1>
+            <PasswordRecovery initialEmail={email} onDone={() => navigate({ to: "/home" })} />
+            <Button variant="ghost" className="w-full" onClick={() => { setMode("signin"); setNotice(""); }}>Back to sign in</Button>
           </div>
         ) : (
           <>
             <h1 className="text-2xl font-bold text-primary">{mode === "signin" ? "Welcome back" : "Create account"}</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              {mode === "signin" ? "Sign in to your OYSTER account." : "Set up your OYSTER account."}
+              {mode === "signin" ? "Sign in to your OYSTER account." : "Choose your email and password to create your OYSTER account."}
             </p>
             <form onSubmit={submit} className="mt-6 space-y-4" noValidate>
               <div className="space-y-1.5">
@@ -171,7 +126,7 @@ function AuthPage() {
                 {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
               </Button>
             </form>
-            {mode === "signin" && <Button variant="link" className="mt-2 w-full" disabled={resendBusy} onClick={resend}>Resend confirmation email</Button>}
+            {mode === "signin" && <Button variant="link" className="mt-2 w-full" disabled={busy} onClick={() => { setMode("recovery"); setNotice(""); }}>Forgot password?</Button>}
             <div className="my-4 text-center text-xs text-muted-foreground">or</div>
             <Button variant="outline" className="w-full" onClick={google}>
               Continue with Google

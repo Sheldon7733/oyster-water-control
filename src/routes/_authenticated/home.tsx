@@ -40,7 +40,7 @@ function Home() {
     try {
       await service.send(c);
       toast.success(isDemo ? `${c} sent to the simulated unit` : isBle ? `${c} sent over Bluetooth` : `${c} queued — waiting for the unit to confirm`);
-      await refresh();
+      if (service.kind !== "cloud") await refresh();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Command failed");
     } finally {
@@ -123,11 +123,12 @@ function Home() {
       </Card>
 
       <div className="mt-4 grid grid-cols-3 gap-3">
-        <Button size="lg" onClick={() => send("START")} disabled={!startAllowed || !!busy}><Play />Start</Button>
-        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(service.kind === "cloud" && !online) || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />Stop</Button>
-        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!cleanAllowed || !!busy}><Sparkles />Clean</Button>
+        <Button size="lg" onClick={() => send("START")} disabled={!startAllowed || !!busy}><Play />{busy === "START" ? "Sending…" : "Start"}</Button>
+        <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(service.kind === "cloud" && !online) || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />{busy === "STOP" ? "Sending…" : "Stop"}</Button>
+        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!cleanAllowed || !!busy}><Sparkles />{busy === "CLEAN" ? "Sending…" : "Clean"}</Button>
       </div>
       {service.kind !== "cloud" && mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
+      {service.kind === "cloud" && online && !startAllowed && <p role="status" className="mt-2 text-sm text-muted-foreground">{mode === "SERVICE" ? "Start is waiting for the controller to exit Service Mode." : s?.state !== "READY" ? "Start is available when the current cycle has stopped." : "Waiting for the controller to confirm it is ready for Start."}</p>}
       {service.kind === "cloud" && !online && <p className="mt-2 text-sm text-muted-foreground">{REMOTE_DISABLED_MESSAGE}</p>}
       {recentCommands.length > 0 && <section className="mt-4 border-t pt-3" aria-label="Recent commands">
         <h2 className="text-sm font-bold text-primary">Recent commands</h2>

@@ -45,5 +45,5 @@ export class CloudCredentialRetry {
 
 /** A waiting refresh never outlives the command's expiry or a 70-second budget. */
 export function waitingRefreshDelay(commands: import("./types").DeviceCommand[], startedAt: number, now = Date.now()) {
-  return now - startedAt < 70_000 && commands.some(c => c.status === "pending" && new Date(c.expiresAt).getTime() > now) ? 2_000 : 10_000;
+  return now - startedAt < 70_000 && commands.some(c => c.status === "pending" && new Date(c.expiresAt).getTime() > now) ? 750 : 5_000;
 }

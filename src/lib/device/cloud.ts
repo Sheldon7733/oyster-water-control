@@ -47,8 +47,13 @@ type CloudStatusResponse = {
 export function createCloudService(deviceId: string): DeviceService {
   // Retain newly queued requests until the status endpoint reads them back.
   const submitted = new Map<string, DeviceCommand>();
+  const listeners = new Set<() => void>();
   return {
     kind: "cloud",
+    onUpdate(cb) {
+      listeners.add(cb);
+      return () => { listeners.delete(cb); };
+    },
     async load(): Promise<DeviceSnapshot> {
       const result = await appApi<CloudStatusResponse>(`app-status?device_id=${encodeURIComponent(deviceId)}`);
       const d = result.device;
@@ -127,6 +132,7 @@ export function createCloudService(deviceId: string): DeviceService {
         }
       }
       submitted.set(queued.id, queued);
+      for (const notify of listeners) notify();
       return queued;
     },
   };
