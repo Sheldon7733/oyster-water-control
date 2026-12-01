@@ -1,3 +1,5 @@
+import { connectionFromLastSeen } from "./commands";
+
 export interface CloudRegistrationStatus {
   identityVerified: boolean;
   accountDevice: "registered" | "not_registered";
@@ -8,10 +10,9 @@ export interface CloudRegistrationStatus {
   blockers: string[];
 }
 
-export const REMOTE_DISABLED_MESSAGE = "Remote control is unavailable: the unit has not reported in the last 90 seconds. Use Bluetooth near the unit.";
+export const REMOTE_DISABLED_MESSAGE = "Remote control is unavailable: the unit has not reported in the last 15 seconds. Use Bluetooth near the unit.";
 
 export function telemetryState(lastSeenAt: string | null, now = Date.now()): CloudRegistrationStatus["telemetry"] {
-  if (!lastSeenAt) return "never_reported";
-  const age = now - Date.parse(lastSeenAt);
-  return Number.isFinite(age) && age >= 0 && age <= 90_000 ? "live" : "stale";
+  const connection = connectionFromLastSeen(lastSeenAt, now);
+  return connection === "online" ? "live" : connection === "offline" ? "stale" : "never_reported";
 }

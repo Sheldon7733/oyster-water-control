@@ -1,7 +1,7 @@
 // Cloud service uses the separate OYSTER device API. User identity is verified
 // server-side by the API against the existing Lovable Cloud auth project.
 import { supabase } from "@/integrations/supabase/client";
-import { cloudCommandAllowed, connectionFromLastSeen } from "./commands";
+import { cloudCommandAllowed, connectionFromLastSeen, ONLINE_WINDOW_MS } from "./commands";
 import { REMOTE_DISABLED_MESSAGE } from "./cloud-registration";
 import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState } from "./types";
 
@@ -14,6 +14,7 @@ async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (error || !token) throw new Error("Sign in again to access cloud device controls.");
   const response = await fetch(`${DEVICE_API}/${path}`, {
     ...init,
+    cache: "no-store",
     headers: {
       apikey: DEVICE_API_KEY,
       Authorization: `Bearer ${token}`,
@@ -31,6 +32,7 @@ async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 type CloudStatusResponse = {
+  server_time?: string;
   device: {
     id: string; name: string; hardware_id: string; firmware_version: string | null;
     wifi_ssid: string | null; eo_smps_enabled: boolean;
@@ -55,10 +57,18 @@ export function createCloudService(deviceId: string): DeviceService {
       return () => { listeners.delete(cb); };
     },
     async load(): Promise<DeviceSnapshot> {
+      const startedAt = Date.now();
       const result = await appApi<CloudStatusResponse>(`app-status?device_id=${encodeURIComponent(deviceId)}`);
       const d = result.device;
       const st = result.status;
-      const connection = connectionFromLastSeen(st?.last_seen_at ?? null);
+      // Anchor the server's report age to the beginning of this request so a
+      // slow response or a phone clock offset cannot extend the live window.
+      const seen = st?.last_seen_at ?? null;
+      const serverNow = result.server_time ? Date.parse(result.server_time) : startedAt;
+      const reportExpiresAt = seen ? startedAt + ONLINE_WINDOW_MS - (serverNow - Date.parse(seen)) : 0;
+      const fresh = connectionFromLastSeen(seen, serverNow);
+      const connection = fresh === "online" && (Date.now() >= reportExpiresAt || st?.state === "OFFLINE" ||
+        (typeof navigator !== "undefined" && navigator.onLine === false)) ? "offline" : fresh;
       const serverCommands = (result.commands ?? []).map(toCommand);
       for (const command of serverCommands) submitted.delete(command.id);
       return {
@@ -66,6 +76,7 @@ export function createCloudService(deviceId: string): DeviceService {
         hardwareId: d.hardware_id,
         firmware: d.firmware_version,
         wifiSsid: d.wifi_ssid,
+        reportExpiresAt,
         wifiConnected: connection === "online" ? true : null,
         rawState: st?.raw_state ?? null,
         serviceMode: st?.service_mode ?? null,
@@ -172,8 +183,8 @@ export async function rotateCloudDeviceToken(hardwareId: string): Promise<CloudP
   });
 }
 
-export async function listCloudDevices(): Promise<Array<{ id: string; name: string; hardware_id: string; access?: "owner" | "shared" }>> {
-  const result = await appApi<{ devices: Array<{ id: string; name: string; hardware_id: string; access?: "owner" | "shared" }> }>("app-devices");
+export async function listCloudDevices(): Promise<Array<{ id: string; name: string; hardware_id: string; wifi_ssid?: string | null; access?: "owner" | "shared" }>> {
+  const result = await appApi<{ devices: Array<{ id: string; name: string; hardware_id: string; wifi_ssid?: string | null; access?: "owner" | "shared" }> }>("app-devices");
   return result.devices ?? [];
 }
 

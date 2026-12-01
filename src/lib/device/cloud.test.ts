@@ -16,13 +16,13 @@ it.each(["START", "STOP", "CLEAN"] as const)("queues %s with live READY telemetr
   expect(request.mock.calls[1]?.[1]).toMatchObject({ method: "POST", body: JSON.stringify({ command, payload: {} }) });
 });
 it.each(["START", "STOP", "CLEAN"] as const)("refuses %s with stale or missing telemetry", async command => {
-  for (const age of [90_001, null]) {
+  for (const age of [15_001, null]) {
     request.mockReset().mockResolvedValue(respond(status(age)));
-    await expect(createCloudService("device").send(command)).rejects.toThrow("last 90 seconds");
+    await expect(createCloudService("device").send(command)).rejects.toThrow("last 15 seconds");
     expect(request).toHaveBeenCalledTimes(1);
   }
 });
-it.each(["READY", "RUNNING", "CLEANING", "FAULT", "OFFLINE"])("allows STOP in live %s state", async state => {
+it.each(["READY", "RUNNING", "CLEANING", "FAULT"])("allows STOP in live %s state", async state => {
   request.mockResolvedValueOnce(respond(status(0, state, [queued("STOP")]))).mockResolvedValueOnce(respond({ command: queued("STOP") }));
   expect((await createCloudService("device").send("STOP")).status).toBe("pending");
 });
@@ -33,7 +33,7 @@ it.each(["START", "CLEAN"] as const)("refuses %s while not READY or same command
     expect(request).toHaveBeenCalledTimes(1);
   }
 });
-it.each([0, 90_001, null])("enables registration remote control only for live telemetry (age %s)", async age => {
+it.each([0, 15_001, null])("enables registration remote control only for live telemetry (age %s)", async age => {
   request.mockResolvedValue(respond(status(age)));
   expect(await createCloudService("device").cloudRegistration?.()).toMatchObject({ remoteEnabled: age === 0 });
 });
@@ -64,4 +64,18 @@ it("refuses manual commands on older firmware without capability", async () => {
   request.mockResolvedValue(respond(status()));
   await expect(createCloudService("device").send("ALL_OFF", {}, {pin:"1234"})).rejects.toThrow("compatible firmware");
   expect(request).toHaveBeenCalledTimes(1);
+});
+
+it("refuses commands and keeps the last Wi-Fi name when the controller reports OFFLINE", async () => {
+  const previous = status(0, "OFFLINE");
+  request.mockResolvedValue(respond({...previous, device: {...previous.device, wifi_ssid: "Plant Wi-Fi"}}));
+  const service = createCloudService("device");
+  expect(await service.load()).toMatchObject({connection: "offline", wifiConnected: null, wifiSsid: "Plant Wi-Fi"});
+  await expect(service.send("START")).rejects.toThrow();
+  expect(request.mock.calls.every(call => call[1]?.method !== "POST")).toBe(true);
+});
+it("uses the server's report age even when the phone clock is behind", async () => {
+  const previous = status();
+  request.mockResolvedValue(respond({...previous, server_time: new Date(Date.now() + 20_000).toISOString()}));
+  expect(await createCloudService("device").load()).toMatchObject({connection: "offline", wifiConnected: null});
 });

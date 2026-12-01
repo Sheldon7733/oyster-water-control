@@ -19,7 +19,7 @@ export function CloudRegistration() {
   const provisioning = cloudProvisioning?.hardwareId === snapshot?.hardwareId ? cloudProvisioning : null;
   const isBle = service?.kind === "ble";
   const lastSeenAt = service?.kind === "cloud" ? snapshot?.lastSeenAt ?? null : status?.lastSeenAt ?? null;
-  const live = connectionFromLastSeen(lastSeenAt) === "online";
+  const live = service?.kind === "cloud" ? snapshot?.connection === "online" : connectionFromLastSeen(lastSeenAt) === "online";
   const stableHardwareId = !!snapshot?.hardwareId && /^OYSTER-ESP32-[A-Fa-f0-9]{6,16}$/.test(snapshot.hardwareId);
 
   async function check() {

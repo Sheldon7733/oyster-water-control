@@ -6,9 +6,9 @@ describe("real cloud report freshness", () => {
   it("never invents telemetry when no device has reported", () => {
     expect(telemetryState(null, now)).toBe("never_reported");
   });
-  it("requires a report within the existing 90-second reporting window", () => {
-    expect(telemetryState(new Date(now - 90_000).toISOString(), now)).toBe("live");
-    expect(telemetryState(new Date(now - 90_001).toISOString(), now)).toBe("stale");
+  it("requires a report within the existing 15-second reporting window", () => {
+    expect(telemetryState(new Date(now - 15_000).toISOString(), now)).toBe("live");
+    expect(telemetryState(new Date(now - 15_001).toISOString(), now)).toBe("stale");
   });
   it("does not treat invalid or future timestamps as live telemetry", () => {
     expect(telemetryState("invalid", now)).toBe("stale");

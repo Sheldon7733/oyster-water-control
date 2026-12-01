@@ -55,6 +55,8 @@ export interface DeviceSnapshot {
   /** "online" only when the device itself reported recently. */
   connection: "online" | "offline" | "never_reported";
   lastSeenAt: string | null;
+  /** Local deadline computed from the age of the authenticated controller report. */
+  reportExpiresAt?: number;
   bleConnected?: boolean;
   wifiConnected?: boolean | null;
   ip?: string | null;

@@ -30,10 +30,10 @@ describe("command rules", () => {
     expect(connectionFromLastSeen(null)).toBe("never_reported");
   });
 
-  it("uses exactly the 90-second freshness window", () => {
+  it("uses exactly the 15-second freshness window", () => {
     const now = Date.now();
-    expect(connectionFromLastSeen(new Date(now - 90_000).toISOString(), now)).toBe("online");
-    expect(connectionFromLastSeen(new Date(now - 90_001).toISOString(), now)).toBe("offline");
+    expect(connectionFromLastSeen(new Date(now - 15_000).toISOString(), now)).toBe("online");
+    expect(connectionFromLastSeen(new Date(now - 15_001).toISOString(), now)).toBe("offline");
     expect(connectionFromLastSeen(new Date(now + 1).toISOString(), now)).toBe("offline");
   });
 });

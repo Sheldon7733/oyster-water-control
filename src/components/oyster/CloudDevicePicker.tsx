@@ -20,7 +20,8 @@ export function CloudDevicePicker() {
     {ownedCloudDevices.length === 0 && !cloudListError && <p className="mt-2 text-sm text-muted-foreground">No linked units found. Connect a new unit or ask its owner to share access.</p>}
     {ownedCloudDevices.map(d => <div key={d.id} className="border-b py-3 last:border-0">
       <p className="font-semibold">{d.name}</p>
-      <p className="break-all text-xs text-muted-foreground">{d.hardware_id}</p>
+      <p className="break-all text-xs text-muted-foreground">{d.hardware_id}{d.access === "shared" ? " · Shared access" : d.access === "owner" ? " · Owner" : ""}</p>
+      {d.wifi_ssid && <p className="text-xs text-muted-foreground">Last reported Wi-Fi: {d.wifi_ssid}</p>}
       <Button className="mt-2 w-full" variant="outline" disabled={busy || (selection.mode === "cloud" && selection.id === d.id)} onClick={() => void choose(d.id)}>
         <Wifi className="mr-2 h-4 w-4" />{selection.mode === "cloud" && selection.id === d.id ? "Remote Control selected" : "Remote Control"}
       </Button>

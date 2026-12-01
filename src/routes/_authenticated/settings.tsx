@@ -27,11 +27,19 @@ function Settings() {
     const { data } = supabase.auth.onAuthStateChange((_event, session) => setEmail(session?.user.email ?? ""));
     return () => data.subscription.unsubscribe();
   }, []);
-  const rows: [string, string][] = snapshot
-    ? [["Name", snapshot.name], ["Device ID", snapshot.hardwareId], ["Firmware", snapshot.firmware ?? "Unknown"], ["Wi-Fi network", snapshot.wifiSsid ?? "Not reported"], ["ESP32 IP", snapshot.ip ?? "Not reported"], ["EO SMPS", snapshot.eoSmpsEnabled ? "Available — firmware interlocks apply" : "Disabled"]]
-    : [];
-
-  const owner = ownedCloudDevices.find(d => d.access === "owner" && (selection.mode === "cloud" ? d.id === selection.id : d.hardware_id === snapshot?.hardwareId));
+  const selected = ownedCloudDevices.find(d => selection.mode === "cloud" ? d.id === selection.id : d.hardware_id === snapshot?.hardwareId);
+  const owner = selected?.access === "owner" ? selected : null;
+  const shared = selected?.access === "shared";
+  const live = snapshot?.connection === "online";
+  const rows: [string, string][] = snapshot || selected ? [
+    ["Name", snapshot?.name ?? selected?.name ?? "Unknown"],
+    ["Device ID", snapshot?.hardwareId ?? selected?.hardware_id ?? "Unknown"],
+    ...(selected ? [["Access", shared ? "Shared · Automatic control" : "Unit owner"] as [string,string]] : []),
+    ["Firmware", snapshot?.firmware ?? "Unknown"],
+    [live && snapshot?.wifiConnected ? "Wi-Fi network" : "Last reported Wi-Fi", snapshot?.wifiSsid ?? selected?.wifi_ssid ?? "Not reported"],
+    [live ? "ESP32 IP" : "Last reported ESP32 IP", snapshot?.ip ?? "Not reported"],
+    ...(!shared && snapshot ? [["EO SMPS", snapshot.eoSmpsEnabled ? "Available" : "Disabled"] as [string,string]] : []),
+  ] : [];
 
   const [signingOut, setSigningOut] = useState(false);
   async function signOut(transfer = false) {
@@ -55,14 +63,14 @@ function Settings() {
           <div key={k} className="flex justify-between border-b py-2 text-sm last:border-0"><span className="text-muted-foreground">{k}</span><span className="font-semibold">{v}</span></div>
         )) : <p className="text-sm text-muted-foreground">No device connected.</p>}
       </Card>
-      <p className="mt-4 text-sm text-muted-foreground">Manual outputs require technician authorization. Remote Service Mode requires compatible firmware and fresh device status.</p>
+      <p className="mt-4 text-sm text-muted-foreground">The unit owner manages sharing and manual outputs. Shared accounts can run automatic cycles.</p>
       {owner && <ShareDevice key={owner.id} deviceId={owner.id} />}
       <details className="mt-4"><summary className="cursor-pointer text-sm font-semibold text-primary">Manage devices</summary><CloudDevicePicker /></details>
       {owner && <details className="mt-4"><summary className="cursor-pointer text-xs text-muted-foreground">Advanced connection recovery (owner only)</summary><CloudRegistration /></details>}
       {email && <section className="mt-4"><p className="text-sm">Signed in as <strong>{email}</strong></p><ChangePassword key={email} email={email} /></section>}
       <div className="mt-4 space-y-3">
-        <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>
-        <Button asChild className="w-full"><Link to="/service">Service Mode (technician)</Link></Button>
+        {!shared && <Button asChild variant="outline" className="w-full"><Link to="/connect">Bluetooth setup / Wi-Fi reconnect</Link></Button>}
+        {(owner || isDemo) && <Button asChild className="w-full"><Link to="/service">Service Mode</Link></Button>}
         {isDemo && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Leave demo mode</Button>}
         {(selection.mode === "ble" || selection.mode === "cloud") && <Button variant="outline" className="w-full" onClick={() => select({ mode: "none" })}>Forget this unit</Button>}
         {owner && <><Button variant="outline" className="w-full" disabled={signingOut} onClick={() => void signOut(true)}>Sign out & transfer unit</Button><p className="text-xs text-muted-foreground">Stop the unit first. The next verified account on this browser can pair and take ownership within 24 hours; previous shared access is removed.</p></>}

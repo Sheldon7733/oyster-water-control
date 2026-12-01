@@ -2,7 +2,7 @@ import { OUTPUTS, type CommandKind, type DeviceCommand, type DeviceSnapshot, typ
 
 export const COMMAND_TTL_MS = 60_000;
 /** Device counts as online only if it reported within this window. */
-export const ONLINE_WINDOW_MS = 90_000;
+export const ONLINE_WINDOW_MS = 15_000;
 
 /** A pending command past its expiry is treated as expired, whatever the DB says. */
 export function effectiveStatus(cmd: DeviceCommand, now = Date.now()): DeviceCommand["status"] {

@@ -89,3 +89,12 @@ describe("deliberate cloud selection through DeviceProvider", () => {
     expect(getContext().snapshot).toBeNull(); expect(getContext().error).toBe("Status unavailable");
   });
 });
+it("expires a live cloud report even while the next status request is stalled", async () => {
+  const snapshot = { ...mocks.base, wifiConnected: true, reportExpiresAt: Date.now() + 350, bleConnected: false };
+  mocks.cloud.load.mockResolvedValueOnce(snapshot).mockImplementation(() => new Promise(() => {}));
+  mount();
+  await waitFor(() => expect(getContext().snapshot?.connection).toBe("online"));
+  act(() => { void getContext().refresh(); });
+  await waitFor(() => expect(getContext().snapshot).toMatchObject({connection: "offline", state: "OFFLINE", wifiConnected: null}));
+  expect(mocks.cloud.send).not.toHaveBeenCalled();
+});

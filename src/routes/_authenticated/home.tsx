@@ -27,7 +27,7 @@ function Home() {
     return (
       <AppShell title="Welcome">
         <Card>
-          <p className="text-muted-foreground">No OYSTER unit is connected to your account yet.</p>
+          <p className="text-muted-foreground">{ownedCloudDevices.length ? "Select a unit to see its network and controls." : "No OYSTER unit is connected to your account yet."}</p>
           <Button asChild size="lg" className="mt-4 w-full"><Link to="/connect">Connect a device</Link></Button>
           <CloudDevicePicker />
         </Card>
@@ -60,7 +60,10 @@ function Home() {
     }
   }
 
+  const selected = selection.mode === "cloud" ? ownedCloudDevices.find(d => d.id === selection.id) : undefined;
+  const shared = selected?.access === "shared";
   const s = snapshot;
+  const ssid = s?.wifiSsid ?? selected?.wifi_ssid;
   const online = s?.connection === "online";
   const mode = deviceMode(s);
   const autoAllowed = service.kind !== "cloud" && automaticControlsAllowed(s);
@@ -69,7 +72,7 @@ function Home() {
   const recentCommands = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10) ?? [];
 
   const connectionText = online
-    ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Wi-Fi connected · Cloud online"
+    ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Unit reporting over Wi-Fi"
     : s?.connection === "offline"
       ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
       : isBle ? "Bluetooth connected — waiting for live status" : "Waiting for first server report";
@@ -79,17 +82,18 @@ function Home() {
       {error && <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
       {!isDemo && <Card className="mb-4">
-        <p className="mb-2 text-sm font-semibold text-primary">{snapshot?.name ?? "OYSTER unit"}</p>
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant={isBle ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || (isBle && !!snapshot?.bleConnected)} onClick={connect}><Bluetooth />Bluetooth<span className="text-xs font-normal">Nearby control</span></Button>
+        <p className="mb-2 text-sm font-semibold text-primary">{s?.name ?? selected?.name ?? "OYSTER unit"}</p>
+        {(s?.hardwareId || selected) && <p className="mb-2 break-all text-sm">{s?.hardwareId ?? selected?.hardware_id}{shared && " · Shared access (automatic control)"}</p>}
+        <div className={shared ? "grid" : "grid grid-cols-2 gap-2"}>
+          {!shared && <Button variant={isBle ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || (isBle && !!snapshot?.bleConnected)} onClick={connect}><Bluetooth />Bluetooth<span className="text-xs font-normal">Nearby control</span></Button>}
           <Button variant={selection.mode === "cloud" ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || selection.mode === "cloud"} onClick={async () => {
             const match = ownedCloudDevices.find(d => d.hardware_id.toLowerCase() === snapshot?.hardwareId.toLowerCase());
             if (!match) { toast.info("Connect your unit to Wi-Fi or select it below."); return; }
             setConnecting(true); try { await useWifiControl(match.id); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not switch connection"); } finally { setConnecting(false); }
           }}><Wifi />Remote Control<span className="text-xs font-normal">From anywhere</span></Button>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">Wi-Fi: {snapshot?.wifiSsid ?? "Not reported"}{snapshot?.connection === "online" && (selection.mode === "cloud" || snapshot?.wifiConnected) ? " · Connected" : ""}</p>
-        <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>
+        <p className="mt-3 text-sm text-muted-foreground">{online && s?.wifiConnected ? "Wi-Fi network" : "Last reported Wi-Fi"}: {ssid ?? "Not reported"}</p>
+        {!shared && <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>}
         <details className="mt-2"><summary className="cursor-pointer text-sm text-primary">Your devices</summary><CloudDevicePicker /></details>
       </Card>}
       {isBle && !online && (

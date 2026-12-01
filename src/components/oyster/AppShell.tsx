@@ -22,7 +22,7 @@ export function AppShell({ title, children, nav = true }: { title?: string; chil
     { text: snapshot?.wifiConnected === true ? "ESP32 Wi-Fi connected" : snapshot?.wifiConnected === false ? "ESP32 Wi-Fi disconnected" : "ESP32 Wi-Fi unknown", good: snapshot?.wifiConnected === true },
     { text: "Control: Bluetooth selected", good: false },
   ] : service?.kind === "cloud" ? [
-    { text: snapshot?.connection === "online" ? "Cloud reporting live" : snapshot?.lastSeenAt ? "Cloud reporting stale" : "Cloud: no device reports", good: snapshot?.connection === "online" },
+    { text: snapshot?.connection === "online" ? "Recent device report" : snapshot?.lastSeenAt ? "Unit offline" : "Cloud: no device reports", good: snapshot?.connection === "online" },
     { text: snapshot?.connection === "online" ? "Remote control enabled" : "Remote control unavailable", good: snapshot?.connection === "online" },
   ] : [];
   return (
@@ -46,6 +46,8 @@ export function AppShell({ title, children, nav = true }: { title?: string; chil
 }
 
 function BottomNav() {
+  const { selection, ownedCloudDevices } = useDevice();
+  const shared = selection.mode === "cloud" && ownedCloudDevices.some(d => d.id === selection.id && d.access === "shared");
   const item = "flex flex-1 flex-col items-center gap-1 py-3 text-xs font-semibold text-muted-foreground";
   const active = { className: `${item} text-primary` };
   return (
@@ -57,9 +59,9 @@ function BottomNav() {
         <Link to="/alerts" className={item} activeProps={active}>
           <Bell className="h-5 w-5" /> Alerts
         </Link>
-        <Link to="/service" className={item} activeProps={active}>
+        {!shared && <Link to="/service" className={item} activeProps={active}>
           <Wrench className="h-5 w-5" /> Service
-        </Link>
+        </Link>}
         <Link to="/settings" className={item} activeProps={active}>
           <Settings className="h-5 w-5" /> Settings
         </Link>

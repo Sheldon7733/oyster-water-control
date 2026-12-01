@@ -163,6 +163,34 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     };
   }, [service, refresh]);
 
+  // Age the display independently of the next HTTP request. A stalled request,
+  // lost phone connection or suspended background tab cannot renew a heartbeat.
+  useEffect(() => {
+    if (service?.kind !== "cloud" || snapshot?.connection !== "online" || !snapshot.reportExpiresAt) return;
+    const current = snapshot;
+    const deadline = snapshot.reportExpiresAt;
+    function expire() {
+      if (snapshotRef.current !== current) return;
+      const offline: DeviceSnapshot = { ...current, connection: "offline", state: "OFFLINE", wifiConnected: null };
+      snapshotRef.current = offline;
+      setSnapshot(offline);
+    }
+    function check() {
+      if (navigator.onLine === false || Date.now() >= deadline) expire();
+    }
+    const timer = setTimeout(expire, Math.max(0, deadline - Date.now()));
+    window.addEventListener("offline", expire);
+    window.addEventListener("pageshow", check);
+    document.addEventListener("visibilitychange", check);
+    check();
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("offline", expire);
+      window.removeEventListener("pageshow", check);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [service, snapshot]);
+
   const select = useCallback((s: Selection) => {
     if (s.mode === "demo") resetDemo();
     localStorage.setItem(KEY, JSON.stringify(s));

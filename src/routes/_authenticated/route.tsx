@@ -7,10 +7,12 @@ export const Route = createFileRoute("/_authenticated")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getUser();
     if (!data.user) throw redirect({ to: "/auth" });
+    return { accountId: data.user.id };
   },
-  component: () => (
-    <DeviceProvider>
-      <Outlet />
-    </DeviceProvider>
-  ),
+  component: AuthenticatedDevice,
 });
+
+function AuthenticatedDevice() {
+  const { accountId } = Route.useRouteContext();
+  return <DeviceProvider key={accountId}><Outlet /></DeviceProvider>;
+}
