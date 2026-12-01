@@ -89,7 +89,7 @@ function AuthPage() {
   }
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col px-6 py-10">
+    <div className="mx-auto flex min-h-screen max-w-md flex-col px-5 py-4">
       <Logo />
       <div className="mt-10 card-surface p-6">
         {mode === "recovery" ? (

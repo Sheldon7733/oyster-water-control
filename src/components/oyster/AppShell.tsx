@@ -29,14 +29,12 @@ export function AppShell({ title, children, nav = true }: { title?: string; chil
     <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-background">
       <header className="sticky top-0 z-20 bg-background/95 backdrop-blur">
         <DemoBanner />
-        <div className="flex items-center justify-between px-5 py-4">
-          <Logo />
-        </div>
-        {badges.length > 0 && <div className="flex flex-wrap gap-2 px-5 pb-3" aria-label="Connection status">
+        <Logo />
+        {badges.length > 0 && <div className="flex flex-wrap gap-2 px-5 py-2" aria-label="Connection status">
           {badges.map(b => <span key={b.text} className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold ${b.good ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{b.text}</span>)}
         </div>}
       </header>
-      <main className={`flex-1 px-5 ${nav ? "pb-28" : "pb-10"}`}>
+      <main className={`flex-1 px-4 pt-3 sm:px-5 ${nav ? "pb-28" : "pb-10"}`}>
         {title && <h1 className="mb-4 text-2xl font-bold text-primary">{title}</h1>}
         {children}
       </main>
@@ -51,7 +49,7 @@ function BottomNav() {
   const item = "flex flex-1 flex-col items-center gap-1 py-3 text-xs font-semibold text-muted-foreground";
   const active = { className: `${item} text-primary` };
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md border-t bg-card">
+    <nav className="fixed inset-x-0 bottom-0 z-30 mx-auto w-full max-w-md border-t bg-card pb-[env(safe-area-inset-bottom)]">
       <div className="flex">
         <Link to="/home" className={item} activeProps={active}>
           <Home className="h-5 w-5" /> Home

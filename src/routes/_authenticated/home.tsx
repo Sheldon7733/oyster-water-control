@@ -3,13 +3,13 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Play, Square, Sparkles, Bluetooth, Wifi } from "lucide-react";
 import { AppShell, Card } from "@/components/oyster/AppShell";
-import { AlarmRow, StateBadge } from "@/components/oyster/bits";
+import { AlarmRow } from "@/components/oyster/bits";
 import { CloudDevicePicker } from "@/components/oyster/CloudDevicePicker";
 import { Button } from "@/components/ui/button";
 import { useDevice } from "@/lib/device/context";
 import { automaticControlsAllowed, cloudCommandAllowed, deviceMode, effectiveStatus, formatRuntime } from "@/lib/device/commands";
 import { REMOTE_DISABLED_MESSAGE } from "@/lib/device/cloud-registration";
-import type { CommandKind } from "@/lib/device/types";
+import type { CommandKind, OutputKey } from "@/lib/device/types";
 
 export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({ meta: [{ title: "Home — OYSTER" }, { name: "description", content: "OYSTER unit status and controls." }, { property: "og:title", content: "Home — OYSTER" }, { property: "og:description", content: "OYSTER unit status and controls." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
@@ -81,21 +81,46 @@ function Home() {
     <AppShell>
       {error && <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
 
-      {!isDemo && <Card className="mb-4">
-        <p className="mb-2 text-sm font-semibold text-primary">{s?.name ?? selected?.name ?? "OYSTER unit"}</p>
-        {(s?.hardwareId || selected) && <p className="mb-2 break-all text-sm">{s?.hardwareId ?? selected?.hardware_id}{shared && " · Shared access (automatic control)"}</p>}
-        <div className={shared ? "grid" : "grid grid-cols-2 gap-2"}>
-          {!shared && <Button variant={isBle ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || (isBle && !!snapshot?.bleConnected)} onClick={connect}><Bluetooth />Bluetooth<span className="text-xs font-normal">Nearby control</span></Button>}
-          <Button variant={selection.mode === "cloud" ? "default" : "outline"} className="h-auto flex-col py-3" disabled={connecting || !!busy || selection.mode === "cloud"} onClick={async () => {
+      <section className="cycle-hero" aria-label="System status">
+        <div className="hero-copy">
+          <p className="hero-label">System status</p>
+          <h1>{s ? ({READY: "Ready", RUNNING: "Running", CLEANING: "Cleaning", OFFLINE: "Offline", FAULT: "Fault"})[s.state] : "Awaiting report"}</h1>
+          <p className="hero-mode">{online && mode !== "UNKNOWN" ? (mode === "SERVICE" ? "Service mode" : "Automatic mode") : connectionText}{online && s?.rawState && ` · ${s.rawState.toLowerCase().replaceAll("_", " ")}`}</p>
+        </div>
+        <div className="hero-runtime"><span>{online ? "Cycle runtime" : "Last runtime"}</span><b>{s ? formatRuntime(s.runtimeSeconds) : "—"}</b></div>
+        <div aria-hidden="true" className="water-contour" />
+      </section>
+
+      {online && s && <section className="night-outputs" aria-label="Controller outputs">
+        <h2>Controller outputs</h2>
+        <div>{([["ec_pump", "EC pump"], ["ec_smps", "EC SMPS"], ["polymer_pump", "Dosing"]] as const satisfies readonly (readonly [OutputKey,string])[]).map(([key,label]) => {
+          const on = s.reportedOutputs[key];
+          return <span key={key}><i className={on === true ? "output-on" : ""} />{label}<b>{on == null ? "—" : on ? "ON" : "OFF"}</b></span>;
+        })}</div>
+      </section>}
+
+      {!isDemo && <>
+        <div className="transport-switch" aria-label="Control connection">
+          {!shared && <Button variant={isBle ? "default" : "outline"} className="transport-option" aria-pressed={isBle} disabled={connecting || !!busy || (isBle && !!snapshot?.bleConnected)} onClick={connect}><Bluetooth />Bluetooth</Button>}
+          <Button variant={selection.mode === "cloud" ? "default" : "outline"} className="transport-option" aria-pressed={selection.mode === "cloud"} disabled={connecting || !!busy || selection.mode === "cloud"} onClick={async () => {
             const match = ownedCloudDevices.find(d => d.hardware_id.toLowerCase() === snapshot?.hardwareId.toLowerCase());
             if (!match) { toast.info("Connect your unit to Wi-Fi or select it below."); return; }
             setConnecting(true); try { await useWifiControl(match.id); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not switch connection"); } finally { setConnecting(false); }
-          }}><Wifi />Remote Control<span className="text-xs font-normal">From anywhere</span></Button>
+          }}><Wifi />Remote Wi-Fi</Button>
         </div>
-        <p className="mt-3 text-sm text-muted-foreground">{online && s?.wifiConnected ? "Wi-Fi network" : "Last reported Wi-Fi"}: {ssid ?? "Not reported"}</p>
-        {!shared && <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>}
-        <details className="mt-2"><summary className="cursor-pointer text-sm text-primary">Your devices</summary><CloudDevicePicker /></details>
-      </Card>}
+        <Card className="unit-summary">
+          <div className="flex items-center justify-between gap-2"><h2>Selected unit</h2>{shared && <span className="text-xs text-muted-foreground">Shared · Automatic control</span>}</div>
+          <p className="unit-id">{s?.hardwareId ?? selected?.hardware_id ?? s?.name ?? "Awaiting device"}</p>
+          <dl className="unit-fields">
+            <dt>{online && s?.wifiConnected ? "Wi-Fi network" : "Last reported Wi-Fi"}</dt><dd>{ssid ?? "Not reported"}</dd>
+            <dt>Last report</dt><dd>{s?.lastSeenAt ? new Date(s.lastSeenAt).toLocaleTimeString() : "Awaiting report"}</dd>
+          </dl>
+          <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-primary">Device connections</summary>
+            {!shared && <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>}
+            <CloudDevicePicker />
+          </details>
+        </Card>
+      </>}
       {isBle && !online && (
         <Card className="mb-4">
           <p className="text-sm font-semibold text-primary">
@@ -111,25 +136,11 @@ function Home() {
       )}
 
       {isBle && s?.statusIssue && <p className="mb-3 text-sm text-destructive">{s.statusIssue}</p>}
-      <Card className="text-center">
-        <p className="text-sm text-muted-foreground">{s?.name ?? "Loading…"}</p>
-        <div className="my-4">{s && <StateBadge state={s.state} />}</div>
-        {service.kind !== "cloud" && <p className="text-sm font-semibold text-primary">Mode: {mode}{isDemo ? " (simulated)" : ""}</p>}
-        <p className="font-display text-4xl font-bold text-primary">{formatRuntime(s?.runtimeSeconds ?? 0)}</p>
-        <p className="text-xs text-muted-foreground">{online ? "Runtime" : "Last reported runtime"}</p>
-        {s?.rawState && <p className="mt-1 text-xs text-muted-foreground">{s.rawState.replaceAll("_", " ")}</p>}
-        <p className={`mt-3 text-sm font-semibold ${online ? "text-success" : "text-muted-foreground"}`}>{connectionText}</p>
-        {isBle && online && typeof s?.wifiConnected === "boolean" && (
-          <p className="mt-2 text-sm">{s.wifiConnected ? "Wi-Fi connected" : "Wi-Fi disconnected"}</p>
-        )}
-        {service.kind === "cloud" && s?.lastSeenAt && <p className="mt-2 text-xs text-muted-foreground">Last server report: {new Date(s.lastSeenAt).toLocaleString()}{!online ? " — stale" : " — fresh"}</p>}
-        {service.kind === "cloud" && <p className="mt-2 text-xs text-muted-foreground">Remote Control selected</p>}
-      </Card>
-
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <h2 className="cycle-heading">Cycle controls</h2>
+      <div className="cycle-actions">
         <Button size="lg" onClick={() => send("START")} disabled={!startAllowed || !!busy}><Play />{busy === "START" ? "Sending…" : "Start"}</Button>
         <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(service.kind === "cloud" && !online) || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />{busy === "STOP" ? "Sending…" : "Stop"}</Button>
-        <Button size="lg" variant="teal" onClick={() => send("CLEAN")} disabled={!cleanAllowed || !!busy}><Sparkles />{busy === "CLEAN" ? "Sending…" : "Clean"}</Button>
+        <Button size="lg" variant="outline" onClick={() => send("CLEAN")} disabled={!cleanAllowed || !!busy}><Sparkles />{busy === "CLEAN" ? "Sending…" : "Clean"}</Button>
       </div>
       {service.kind !== "cloud" && mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
       {service.kind === "cloud" && online && !startAllowed && <p role="status" className="mt-2 text-sm text-muted-foreground">{mode === "SERVICE" ? "Start is waiting for the controller to exit Service Mode." : s?.state !== "READY" ? "Start is available when the current cycle has stopped." : "Waiting for the controller to confirm it is ready for Start."}</p>}
@@ -150,7 +161,7 @@ function Home() {
         The unit's own emergency stop and local controls always take priority.
       </p>
 
-      <Button asChild variant="outline" className="mt-4 w-full"><Link to="/service">Service Mode (technician)</Link></Button>
+      {!shared && <Button asChild variant="outline" className="mt-4 w-full"><Link to="/service">Service Mode</Link></Button>}
       <Card className="mt-4">
         <div className="flex items-center justify-between">
           <h2 className="font-bold text-primary">Recent alarms</h2>

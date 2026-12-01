@@ -27,9 +27,9 @@ function Welcome() {
   }, [navigate]);
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col justify-between px-6 py-12">
-      <div className="mt-16 flex flex-col items-center text-center">
-        <Logo size="lg" />
+    <div className="mx-auto flex min-h-screen max-w-md flex-col px-5 pb-10 pt-4">
+      <Logo size="lg" />
+      <div className="my-auto flex flex-col items-center text-center">
         <p className="mt-8 max-w-xs text-muted-foreground">
           Recycle household greywater safely. Check your unit, start and stop cycles, and see alerts.
         </p>
