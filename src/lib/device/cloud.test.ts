@@ -79,3 +79,36 @@ it("uses the server's report age even when the phone clock is behind", async () 
   request.mockResolvedValue(respond({...previous, server_time: new Date(Date.now() + 20_000).toISOString()}));
   expect(await createCloudService("device").load()).toMatchObject({connection: "offline", wifiConnected: null});
 });
+
+it("uses one status read for display and immediate command submission", async () => {
+  const service = createCloudService("device");
+  request.mockResolvedValueOnce(respond(status(500))).mockResolvedValueOnce(respond({ command: queued("START") }));
+  const displayRead = service.load();
+  await service.send("START");
+  await displayRead;
+  expect(request.mock.calls.map(call => call[1]?.method ?? "GET")).toEqual(["GET", "POST"]);
+});
+
+it("rechecks an older display read and refuses a now-offline unit", async () => {
+  vi.useFakeTimers();
+  try {
+    const service = createCloudService("device");
+    request.mockResolvedValueOnce(respond(status(500))).mockResolvedValueOnce(respond(status(null)));
+    await service.load();
+    vi.advanceTimersByTime(2_001);
+    await expect(service.send("START")).rejects.toThrow();
+    expect(request.mock.calls.map(call => call[1]?.method ?? "GET")).toEqual(["GET", "GET"]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("refuses an expired heartbeat even if the display just loaded", async () => {
+  vi.useFakeTimers();
+  try {
+    const service = createCloudService("device");
+    request.mockResolvedValueOnce(respond(status(14_900)));
+    await service.load();
+    vi.advanceTimersByTime(101);
+    await expect(service.send("START")).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
+  } finally { vi.useRealTimers(); }
+});

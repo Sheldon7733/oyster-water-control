@@ -50,50 +50,59 @@ export function createCloudService(deviceId: string): DeviceService {
   // Retain newly queued requests until the status endpoint reads them back.
   const submitted = new Map<string, DeviceCommand>();
   const listeners = new Set<() => void>();
+  // Reuse the display's authenticated read for one tap, including an in-flight read.
+  // The command endpoint independently checks access and controller state.
+  let recentRead: { startedAt: number; result: Promise<DeviceSnapshot> } | null = null;
+  async function readStatus(startedAt: number): Promise<DeviceSnapshot> {
+    const result = await appApi<CloudStatusResponse>(`app-status?device_id=${encodeURIComponent(deviceId)}`);
+    const d = result.device;
+    const st = result.status;
+    // Anchor the server's report age to the beginning of this request so a
+    // slow response or a phone clock offset cannot extend the live window.
+    const seen = st?.last_seen_at ?? null;
+    const serverNow = result.server_time ? Date.parse(result.server_time) : startedAt;
+    const reportExpiresAt = seen ? startedAt + ONLINE_WINDOW_MS - (serverNow - Date.parse(seen)) : 0;
+    const fresh = connectionFromLastSeen(seen, serverNow);
+    const connection = fresh === "online" && (Date.now() >= reportExpiresAt || st?.state === "OFFLINE" ||
+      (typeof navigator !== "undefined" && navigator.onLine === false)) ? "offline" : fresh;
+    const serverCommands = (result.commands ?? []).map(toCommand);
+    for (const command of serverCommands) submitted.delete(command.id);
+    return {
+      name: d.name,
+      hardwareId: d.hardware_id,
+      firmware: d.firmware_version,
+      wifiSsid: d.wifi_ssid,
+      reportExpiresAt,
+      wifiConnected: connection === "online" ? true : null,
+      rawState: st?.raw_state ?? null,
+      serviceMode: st?.service_mode ?? null,
+      remoteService: st?.remote_service === true,
+      ip: st?.local_ip ?? null,
+      state: connection === "online" ? ((st?.state as DeviceState) ?? "OFFLINE") : "OFFLINE",
+      runtimeSeconds: st?.runtime_seconds ?? 0,
+      connection,
+      lastSeenAt: st?.last_seen_at ?? null,
+      reportedOutputs: (st?.outputs as DeviceSnapshot["reportedOutputs"]) ?? {},
+      eoSmpsEnabled: d.eo_smps_enabled,
+      alarms: (result.alarms ?? []).map((a): Alarm => ({
+        id: a.id, code: a.code, severity: a.severity as Alarm["severity"],
+        message: a.message, active: a.active, raisedAt: a.raised_at, clearedAt: a.cleared_at,
+      })),
+      commands: [...serverCommands, ...submitted.values()],
+    };
+  }
+
   return {
     kind: "cloud",
     onUpdate(cb) {
       listeners.add(cb);
       return () => { listeners.delete(cb); };
     },
-    async load(): Promise<DeviceSnapshot> {
+    load() {
       const startedAt = Date.now();
-      const result = await appApi<CloudStatusResponse>(`app-status?device_id=${encodeURIComponent(deviceId)}`);
-      const d = result.device;
-      const st = result.status;
-      // Anchor the server's report age to the beginning of this request so a
-      // slow response or a phone clock offset cannot extend the live window.
-      const seen = st?.last_seen_at ?? null;
-      const serverNow = result.server_time ? Date.parse(result.server_time) : startedAt;
-      const reportExpiresAt = seen ? startedAt + ONLINE_WINDOW_MS - (serverNow - Date.parse(seen)) : 0;
-      const fresh = connectionFromLastSeen(seen, serverNow);
-      const connection = fresh === "online" && (Date.now() >= reportExpiresAt || st?.state === "OFFLINE" ||
-        (typeof navigator !== "undefined" && navigator.onLine === false)) ? "offline" : fresh;
-      const serverCommands = (result.commands ?? []).map(toCommand);
-      for (const command of serverCommands) submitted.delete(command.id);
-      return {
-        name: d.name,
-        hardwareId: d.hardware_id,
-        firmware: d.firmware_version,
-        wifiSsid: d.wifi_ssid,
-        reportExpiresAt,
-        wifiConnected: connection === "online" ? true : null,
-        rawState: st?.raw_state ?? null,
-        serviceMode: st?.service_mode ?? null,
-        remoteService: st?.remote_service === true,
-        ip: st?.local_ip ?? null,
-        state: connection === "online" ? ((st?.state as DeviceState) ?? "OFFLINE") : "OFFLINE",
-        runtimeSeconds: st?.runtime_seconds ?? 0,
-        connection,
-        lastSeenAt: st?.last_seen_at ?? null,
-        reportedOutputs: (st?.outputs as DeviceSnapshot["reportedOutputs"]) ?? {},
-        eoSmpsEnabled: d.eo_smps_enabled,
-        alarms: (result.alarms ?? []).map((a): Alarm => ({
-          id: a.id, code: a.code, severity: a.severity as Alarm["severity"],
-          message: a.message, active: a.active, raisedAt: a.raised_at, clearedAt: a.cleared_at,
-        })),
-        commands: [...serverCommands, ...submitted.values()],
-      };
+      const result = readStatus(startedAt);
+      recentRead = { startedAt, result };
+      return result;
     },
     async cloudRegistration() {
       try {
@@ -125,8 +134,13 @@ export function createCloudService(deviceId: string): DeviceService {
     async send(command, payload = {}) {
       const manual = command === "SET_OUTPUT" || command === "ALL_OFF";
 
-      const current = await this.load();
-      if (current.connection !== "online") throw new Error(REMOTE_DISABLED_MESSAGE);
+      const now = Date.now();
+      const readAge = recentRead ? now - recentRead.startedAt : Infinity;
+      const read = recentRead && readAge >= 0 && readAge < 2_000 ? recentRead.result : this.load();
+      recentRead = null;
+      const current = await read;
+      if (current.connection !== "online" || Date.now() >= (current.reportExpiresAt ?? 0) ||
+          (typeof navigator !== "undefined" && navigator.onLine === false)) throw new Error(REMOTE_DISABLED_MESSAGE);
       if (!cloudCommandAllowed(current, command)) {
         throw new Error(manual ? "Remote Service Mode requires compatible firmware, fresh status and a stopped unit." : "Start and Clean require READY status, AUTO mode and no conflicting pending command.");
       }
@@ -136,6 +150,7 @@ export function createCloudService(deviceId: string): DeviceService {
         `app-commands?device_id=${encodeURIComponent(deviceId)}`,
         { method: "POST", body: JSON.stringify({ command, payload }) },
       );
+      recentRead = null; // Reads started before queueing can omit this command.
       const queued = toCommand(result.command);
       if (command === "STOP") {
         for (const old of submitted.values()) {
