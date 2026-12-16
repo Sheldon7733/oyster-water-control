@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Play, Square, Sparkles, Bluetooth, Wifi } from "lucide-react";
+import { Play, Square, Sparkles, Bluetooth, Wifi, RotateCcw, ChevronDown, WifiOff, Wrench, Waves } from "lucide-react";
+import { TideWater } from "@/components/oyster/TideWater";
 import { AppShell, Card } from "@/components/oyster/AppShell";
 import { AlarmRow } from "@/components/oyster/bits";
 import { CloudDevicePicker } from "@/components/oyster/CloudDevicePicker";
@@ -88,36 +89,50 @@ function Home() {
   const cleanAllowed = service.kind === "cloud" ? cloudCommandAllowed(s, "CLEAN") : autoAllowed;
   const recentCommands = s?.commands.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10) ?? [];
 
-  const connectionText = online
-    ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Unit reporting over Wi-Fi"
-    : s?.connection === "offline"
-      ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
-      : isBle ? "Bluetooth connected — waiting for live status" : error ? "Retrying device status" : "Waiting for first server report";
+  const unit = s?.hardwareId ?? selected?.hardware_id;
+  const state = s ? ({READY: "Ready", RUNNING: "Running", CLEANING: "Cleaning", OFFLINE: "Offline", FAULT: "Fault"})[s.state] : "Checking";
+  const LinkIcon = isBle ? Bluetooth : online ? Wifi : WifiOff;
+  const ModeIcon = mode === "SERVICE" ? Wrench : RotateCcw;
 
   return (
-    <AppShell>
-      {error && <p className="mb-3 rounded-xl bg-destructive/10 p-3 text-sm text-destructive">{error}</p>}
-
-      <section className="cycle-hero" aria-label="System status">
-        <div className="hero-copy">
-          <p className="hero-label">System status</p>
-          <h1>{s ? ({READY: "Ready", RUNNING: "Running", CLEANING: "Cleaning", OFFLINE: "Offline", FAULT: "Fault"})[s.state] : error ? "Checking connection" : "Awaiting report"}</h1>
-          <p className="hero-mode">{online && mode !== "UNKNOWN" ? (mode === "SERVICE" ? "Service mode" : "Automatic mode") : connectionText}{online && s?.rawState && ` · ${s.rawState.toLowerCase().replaceAll("_", " ")}`}</p>
-        </div>
+    <AppShell tide>
+      <div className="tide-caption">
+        <h1>Greywater Recycling<br />System</h1>
+        <Waves aria-hidden="true" />
+        <span>Reuse<br />Recover<br />Restore</span>
+      </div>
+      <div className="tide-status" aria-label="System status">
+        <span><i data-state={s?.state} />{state}</span>
+        <span><ModeIcon />{mode === "SERVICE" ? "Service" : mode === "AUTO" ? "Auto" : "—"}</span>
+        <span><LinkIcon />{isDemo ? "Demo" : isBle ? "BLE" : "Wi-Fi"}</span>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-destructive">{error}</p>}
+      <section className="cycle-hero" aria-label="Cycle runtime">
+        <TideWater />
         <CycleRuntime key={s?.hardwareId + "-" + s?.runtimeSeconds} seconds={s?.runtimeSeconds ?? null} online={online}
           ticking={online && service.kind === "cloud" && s?.state === "RUNNING" && s.rawState === "RUNNING"} />
-        <div aria-hidden="true" className="water-contour" />
       </section>
 
-      {online && s && <section className="night-outputs" aria-label="Controller outputs">
-        <h2>Controller outputs</h2>
-        <div>{([["ec_pump", "EC pump"], ["ec_smps", "EC SMPS"], ["polymer_pump", "Dosing"]] as const satisfies readonly (readonly [OutputKey,string])[]).map(([key,label]) => {
-          const on = s.reportedOutputs[key];
-          return <span key={key}><i className={on === true ? "output-on" : ""} />{label}<b>{on == null ? "—" : on ? "ON" : "OFF"}</b></span>;
-        })}</div>
-      </section>}
-
       {!isDemo && <>
+        <details className="unit-summary" key={unit}>
+          <summary>
+            <span>
+              <strong>{unit?.startsWith("OYSTER-ESP32-") ? `OYSTER · ${unit.slice(-4)}` : unit ?? "Awaiting device"}</strong>
+              <small>{shared ? "Shared · Auto only" : "Selected unit"}{ssid && ` · ${online && s?.wifiConnected ? "" : "Last: "}${ssid}`}</small>
+            </span>
+            <ChevronDown size={18} />
+          </summary>
+          <div className="p-3 pt-0">
+            <p className="unit-id">{unit}</p>
+            <dl className="unit-fields">
+              <dt>{online && s?.wifiConnected ? "Wi-Fi network" : "Last reported Wi-Fi"}</dt><dd>{ssid ?? "Not reported"}</dd>
+              <dt>Last report</dt><dd>{s?.lastSeenAt ? new Date(s.lastSeenAt).toLocaleTimeString() : "Awaiting report"}</dd>
+              <dt>Controller state</dt><dd>{online ? s?.rawState?.replaceAll("_", " ") ?? state : state}</dd>
+            </dl>
+            {!shared && <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>}
+            <CloudDevicePicker />
+          </div>
+        </details>
         <div className="transport-switch" aria-label="Control connection">
           {!shared && <Button variant={isBle ? "default" : "outline"} className="transport-option" aria-pressed={isBle} disabled={connecting || !!busy || (isBle && !!snapshot?.bleConnected)} onClick={connect}><Bluetooth />Bluetooth</Button>}
           <Button variant={selection.mode === "cloud" ? "default" : "outline"} className="transport-option" aria-pressed={selection.mode === "cloud"} disabled={connecting || !!busy || selection.mode === "cloud"} onClick={async () => {
@@ -126,18 +141,6 @@ function Home() {
             setConnecting(true); try { await useWifiControl(match.id); } catch (e) { toast.error(e instanceof Error ? e.message : "Could not switch connection"); } finally { setConnecting(false); }
           }}><Wifi />Remote Wi-Fi</Button>
         </div>
-        <Card className="unit-summary">
-          <div className="flex items-center justify-between gap-2"><h2>Selected unit</h2>{shared && <span className="text-xs text-muted-foreground">Shared · Automatic control</span>}</div>
-          <p className="unit-id">{s?.hardwareId ?? selected?.hardware_id ?? s?.name ?? "Awaiting device"}</p>
-          <dl className="unit-fields">
-            <dt>{online && s?.wifiConnected ? "Wi-Fi network" : "Last reported Wi-Fi"}</dt><dd>{ssid ?? "Not reported"}</dd>
-            <dt>Last report</dt><dd>{s?.lastSeenAt ? new Date(s.lastSeenAt).toLocaleTimeString() : "Awaiting report"}</dd>
-          </dl>
-          <details className="mt-2"><summary className="cursor-pointer text-xs font-semibold text-primary">Device connections</summary>
-            {!shared && <Button variant="link" asChild className="mt-1 w-full"><Link to="/connect">Connect / change Wi-Fi</Link></Button>}
-            <CloudDevicePicker />
-          </details>
-        </Card>
       </>}
       {isBle && !online && (
         <Card className="mb-4">
@@ -154,12 +157,20 @@ function Home() {
       )}
 
       {isBle && s?.statusIssue && <p className="mb-3 text-sm text-destructive">{s.statusIssue}</p>}
-      <h2 className="cycle-heading">Cycle controls</h2>
+      <h2 className="sr-only">Cycle controls</h2>
       <div className="cycle-actions">
         <Button size="lg" onClick={() => send("START")} disabled={!startAllowed || !!busy}><Play />{busy === "START" ? "Sending…" : "Start"}</Button>
         <Button size="lg" variant="destructive" onClick={() => send("STOP")} disabled={(service.kind === "cloud" && !online) || (isBle && !s?.bleConnected) || busy === "STOP"}><Square />{busy === "STOP" ? "Sending…" : "Stop"}</Button>
         <Button size="lg" variant="outline" onClick={() => send("CLEAN")} disabled={!cleanAllowed || !!busy}><Sparkles />{busy === "CLEAN" ? "Sending…" : "Clean"}</Button>
       </div>
+      {online && s && <section className="night-outputs" aria-label="Controller outputs">
+        <h2>Controller outputs</h2>
+        <div>{([["ec_pump", "EC pump"], ["ec_smps", "EC SMPS"], ["polymer_pump", "Dosing"]] as const satisfies readonly (readonly [OutputKey,string])[]).map(([key,label]) => {
+          const on = s.reportedOutputs[key];
+          return <span key={key}><i className={on === true ? "output-on" : ""} />{label}<b>{on == null ? "—" : on ? "ON" : "OFF"}</b></span>;
+        })}</div>
+      </section>}
+
       {service.kind !== "cloud" && mode === "UNKNOWN" && <p className="mt-2 text-sm text-muted-foreground">Fresh AUTO status is required for Start and Clean.</p>}
       {service.kind === "cloud" && online && !startAllowed && <p role="status" className="mt-2 text-sm text-muted-foreground">{mode === "SERVICE" ? "Start is waiting for the controller to exit Service Mode." : s?.state !== "READY" ? "Start is available when the current cycle has stopped." : "Waiting for the controller to confirm it is ready for Start."}</p>}
       {service.kind === "cloud" && !online && <p className="mt-2 text-sm text-muted-foreground">{REMOTE_DISABLED_MESSAGE}</p>}
@@ -179,7 +190,7 @@ function Home() {
         The unit's own emergency stop and local controls always take priority.
       </p>
 
-      {!shared && <Button asChild variant="outline" className="mt-4 w-full"><Link to="/service">Service Mode</Link></Button>}
+
       <Card className="mt-4">
         <div className="flex items-center justify-between">
           <h2 className="font-bold text-primary">Recent alarms</h2>

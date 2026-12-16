@@ -15,7 +15,7 @@ export function DemoBanner() {
   );
 }
 
-export function AppShell({ title, children, nav = true }: { title?: string; children: ReactNode; nav?: boolean }) {
+export function AppShell({ title, children, nav = true, tide = false }: { title?: string; children: ReactNode; nav?: boolean; tide?: boolean }) {
   const { service, snapshot, isDemo, error } = useDevice();
   const badges = isDemo ? [] : service?.kind === "ble" ? [
     { text: snapshot?.bleConnected ? "BLE connected" : "BLE disconnected", good: !!snapshot?.bleConnected },
@@ -26,11 +26,11 @@ export function AppShell({ title, children, nav = true }: { title?: string; chil
     { text: snapshot?.connection === "online" ? "Remote control enabled" : "Remote control unavailable", good: snapshot?.connection === "online" },
   ] : [];
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-md flex-col bg-background">
+    <div className={`mx-auto flex min-h-screen w-full max-w-md flex-col bg-background${tide ? " tide-home" : ""}`}>
       <header className="sticky top-0 z-20 bg-background/95 backdrop-blur">
         <DemoBanner />
         <Logo />
-        {badges.length > 0 && <div className="flex flex-wrap gap-2 px-5 py-2" aria-label="Connection status">
+        {!tide && badges.length > 0 && <div className="flex flex-wrap gap-2 px-5 py-2" aria-label="Connection status">
           {badges.map(b => <span key={b.text} className={`inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-semibold ${b.good ? "bg-success/10 text-success" : "bg-muted text-muted-foreground"}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{b.text}</span>)}
         </div>}
       </header>
@@ -54,12 +54,12 @@ function BottomNav() {
         <Link to="/home" className={item} activeProps={active}>
           <Home className="h-5 w-5" /> Home
         </Link>
-        <Link to="/alerts" className={item} activeProps={active}>
-          <Bell className="h-5 w-5" /> Alerts
-        </Link>
         {!shared && <Link to="/service" className={item} activeProps={active}>
           <Wrench className="h-5 w-5" /> Service
         </Link>}
+        <Link to="/alerts" className={item} activeProps={active}>
+          <Bell className="h-5 w-5" /> Alerts
+        </Link>
         <Link to="/settings" className={item} activeProps={active}>
           <Settings className="h-5 w-5" /> Settings
         </Link>
