@@ -112,3 +112,30 @@ it("refuses an expired heartbeat even if the display just loaded", async () => {
     expect(request).toHaveBeenCalledTimes(1);
   } finally { vi.useRealTimers(); }
 });
+
+it("accepts a heartbeat recorded while the phone request is in flight without extending its lifetime", async () => {
+  vi.useFakeTimers();
+  try {
+    const start = Date.now();
+    request.mockImplementationOnce(async () => {
+      vi.advanceTimersByTime(800);
+      return respond(status(100));
+    });
+    const unit = await createCloudService("device").load();
+    expect(unit.connection).toBe("online");
+    expect(unit.reportExpiresAt).toBe(start + 700 + 15_000);
+  } finally { vi.useRealTimers(); }
+});
+
+it("recovers a transient status error without sending a command", async () => {
+  request.mockResolvedValueOnce({ok:false, status:503, json:async () => ({})})
+    .mockResolvedValueOnce(respond(status(300)));
+  expect((await createCloudService("device").load()).connection).toBe("online");
+  expect(request.mock.calls.map(call => call[1].method ?? "GET")).toEqual(["GET", "GET"]);
+});
+
+it("never retries an ambiguous command POST", async () => {
+  request.mockResolvedValueOnce(respond(status(300))).mockRejectedValueOnce(new TypeError("lost response"));
+  await expect(createCloudService("device").send("START")).rejects.toThrow("lost response");
+  expect(request).toHaveBeenCalledTimes(2);
+});

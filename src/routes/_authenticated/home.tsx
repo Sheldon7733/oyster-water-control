@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Play, Square, Sparkles, Bluetooth, Wifi } from "lucide-react";
 import { AppShell, Card } from "@/components/oyster/AppShell";
@@ -15,6 +15,23 @@ export const Route = createFileRoute("/_authenticated/home")({
   head: () => ({ meta: [{ title: "Home — OYSTER" }, { name: "description", content: "OYSTER unit status and controls." }, { property: "og:title", content: "Home — OYSTER" }, { property: "og:description", content: "OYSTER unit status and controls." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: Home,
 });
+
+function CycleRuntime({ seconds, ticking, online }: { seconds: number | null; ticking: boolean; online: boolean }) {
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    setElapsed(0);
+    if (!ticking) return;
+    const start = performance.now();
+    const timer = setInterval(() => setElapsed(Math.floor((performance.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [seconds, ticking]);
+  return (
+    <div className="hero-runtime">
+      <span>{online ? "Cycle runtime" : "Last reported runtime"}</span>
+      <b role="timer">{seconds === null ? "—" : formatRuntime(seconds + (ticking ? elapsed : 0))}</b>
+    </div>
+  );
+}
 
 function Home() {
   const { ready, service, snapshot, error, isDemo, refresh, connectBle, selection, ownedCloudDevices, useWifiControl } = useDevice();
@@ -75,7 +92,7 @@ function Home() {
     ? isDemo ? "Simulated connection" : isBle ? "Connected over Bluetooth" : "Unit reporting over Wi-Fi"
     : s?.connection === "offline"
       ? isBle ? s?.bleConnected ? "Bluetooth connected — status is stale" : "Bluetooth disconnected" : "Device offline"
-      : isBle ? "Bluetooth connected — waiting for live status" : "Waiting for first server report";
+      : isBle ? "Bluetooth connected — waiting for live status" : error ? "Retrying device status" : "Waiting for first server report";
 
   return (
     <AppShell>
@@ -84,10 +101,11 @@ function Home() {
       <section className="cycle-hero" aria-label="System status">
         <div className="hero-copy">
           <p className="hero-label">System status</p>
-          <h1>{s ? ({READY: "Ready", RUNNING: "Running", CLEANING: "Cleaning", OFFLINE: "Offline", FAULT: "Fault"})[s.state] : "Awaiting report"}</h1>
+          <h1>{s ? ({READY: "Ready", RUNNING: "Running", CLEANING: "Cleaning", OFFLINE: "Offline", FAULT: "Fault"})[s.state] : error ? "Checking connection" : "Awaiting report"}</h1>
           <p className="hero-mode">{online && mode !== "UNKNOWN" ? (mode === "SERVICE" ? "Service mode" : "Automatic mode") : connectionText}{online && s?.rawState && ` · ${s.rawState.toLowerCase().replaceAll("_", " ")}`}</p>
         </div>
-        <div className="hero-runtime"><span>{online ? "Cycle runtime" : "Last runtime"}</span><b>{s ? formatRuntime(s.runtimeSeconds) : "—"}</b></div>
+        <CycleRuntime key={s?.hardwareId + "-" + s?.runtimeSeconds} seconds={s?.runtimeSeconds ?? null} online={online}
+          ticking={online && service.kind === "cloud" && s?.state === "RUNNING" && s.rawState === "RUNNING"} />
         <div aria-hidden="true" className="water-contour" />
       </section>
 

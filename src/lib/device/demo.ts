@@ -28,7 +28,7 @@ function initial(): DeviceSnapshot {
       ec_water_solenoid: false,
       drain_solenoids: false,
     },
-    eoSmpsEnabled: false,
+    eoSmpsEnabled: true,
     alarms: [
       {
         id: "demo-a1",
@@ -106,8 +106,8 @@ export const demoService: DeviceService = {
         for (const key of Object.keys(st.reportedOutputs) as OutputKey[]) st.reportedOutputs[key] = false;
       }
       if (command === "SET_OUTPUT" && payload.output) {
-        st.serviceMode = true;
         st.reportedOutputs[payload.output as OutputKey] = !!payload.on;
+        st.serviceMode = Object.values(st.reportedOutputs).some(Boolean);
       }
     }, 1200);
     return c;

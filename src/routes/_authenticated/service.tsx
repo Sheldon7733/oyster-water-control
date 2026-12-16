@@ -43,13 +43,16 @@ function Service() {
   }
 
   const remoteReady = service?.kind === "cloud" && cloudCommandAllowed(snapshot, "SET_OUTPUT");
+  const pumpLinked = service?.kind === "cloud" && snapshot?.remoteService && snapshot.connection === "online";
+  const pumpOff = pumpLinked && snapshot?.reportedOutputs.ec_pump === false;
   const req = requestedOutputs(snapshot?.commands ?? []);
   return (
     <AppShell title="Service Mode">
       {!service ? <Card><p className="text-sm text-muted-foreground">Connect a device first.</p></Card> : (
         <Card>
           <p className="mb-2 text-sm font-semibold text-primary">Mode: {deviceMode(snapshot)}{isDemo ? " (simulated)" : ""}</p>
-          <p className="mb-3 text-xs text-muted-foreground">Firmware 1.2 returns to AUTO when the last manual output turns off. You can also use All outputs OFF to exit. Remote manual outputs shut down after two minutes without another accepted manual command, a Wi-Fi loss, STOP or a level alarm. Reported states are controller outputs, not independent relay feedback.</p>
+          {pumpLinked && <p className="mb-3 rounded-xl bg-muted p-3 text-sm">This controller links EC SMPS, EO SMPS and dosing to the EC pump. Switching the pump off stops all three.</p>}
+          {!isDemo && <p className="mb-3 text-xs text-muted-foreground">Firmware 1.2 returns to AUTO when the last manual output turns off. You can also use All outputs OFF to exit. Remote manual outputs shut down after two minutes without another accepted manual command, a Wi-Fi loss, STOP or a level alarm. Reported states are controller outputs, not independent relay feedback.</p>}
           {service.kind === "cloud" && !snapshot?.remoteService && <p className="mb-2 text-sm text-destructive">Remote Service Mode requires ESP32 firmware 1.1.0-wifi. Your unit reports {snapshot?.firmware ?? "unknown"}.</p>}
           {service.kind === "cloud" && !snapshot?.remoteService && <Button className="mb-3 w-full" variant="outline" onClick={async () => {try {await connectBle();} catch(e) {toast.error(e instanceof Error ? e.message : "Bluetooth connection failed");}}}>Use nearby Bluetooth for Service Mode</Button>}
           {OUTPUTS.map((o) => {
@@ -58,6 +61,7 @@ function Service() {
             const checked = service.kind === "cloud"
               ? (r?.status === "pending" ? r.on : !!reported)
               : r?.on ?? requestedState[o.key] ?? !!reported;
+            const needsPump = pumpOff && !checked && ["ec_smps", "polymer_pump", "eo_smps"].includes(o.key);
             const locked = o.key === "eo_smps" && !snapshot?.eoSmpsEnabled;
             return (
               <div key={o.key} className="flex items-center justify-between border-b py-3 last:border-0">
@@ -67,12 +71,13 @@ function Service() {
                     Reported: {service.kind === "ble" || reported === undefined ? "unavailable" : reported ? "ON" : "OFF"}
                     {r && ` · Requested: ${r.on ? "ON" : "OFF"} (${r.status})`}
                     {locked && " · Disabled in configuration"}
+                    {!locked && needsPump && " · Requires EC pump ON"}
                   </p>
                 </div>
                 <Switch
                   aria-label={`${o.label} ${checked ? "ON" : "OFF"}`}
                   checked={checked}
-                  disabled={!owner || locked || busy || (service.kind === "cloud" && !remoteReady) || (service.kind === "ble" && !snapshot?.bleConnected)}
+                  disabled={!owner || locked || needsPump || busy || (service.kind === "cloud" && !remoteReady) || (service.kind === "ble" && !snapshot?.bleConnected)}
                   className="h-6 w-11 shrink-0 data-[state=checked]:bg-success data-[state=unchecked]:bg-muted-foreground"
                   onCheckedChange={(on) => { setPending({ key: o.key, label: o.label, on }); }}
                 />
@@ -86,7 +91,7 @@ function Service() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Turn {pending?.label} {pending?.on ? "ON" : "OFF"}?</AlertDialogTitle>
-            <AlertDialogDescription>{isDemo ? "Simulated unit only." : "The unit will apply this only if its safety checks allow it."}</AlertDialogDescription>
+            <AlertDialogDescription>{isDemo ? "Simulated unit only." : pumpLinked && pending?.key === "ec_pump" && !pending.on ? "This also turns off EC SMPS, EO SMPS and polymer dosing." : "The unit will apply this only if its safety checks allow it."}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><AlertDialogAction disabled={busy} onClick={e => { e.preventDefault(); void confirm(); }}>Confirm</AlertDialogAction></AlertDialogFooter>
         </AlertDialogContent>

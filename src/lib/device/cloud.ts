@@ -8,6 +8,8 @@ import type { Alarm, DeviceCommand, DeviceService, DeviceSnapshot, DeviceState }
 const DEVICE_API = "https://puxbbdjwlnnxuniwnzjr.supabase.co/functions/v1/oyster-device";
 const DEVICE_API_KEY = "sb_publishable_B_1voRAUTz6f_m-5QX51ng_c6uDMgLB";
 
+class TemporaryStatusError extends Error {}
+
 async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
   const { data, error } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -23,9 +25,13 @@ async function appApi<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...(init.headers ?? {}),
     },
   });
-  const body = await response.json().catch(() => ({}));
+  const body = await response.json().catch(() => {
+    if (response.ok) throw new TemporaryStatusError("Incomplete device response.");
+    return {};
+  });
   if (!response.ok) {
     const message = typeof body?.error === "string" ? body.error : "Cloud device request failed.";
+    if (response.status >= 500 || response.status === 408) throw new TemporaryStatusError(message);
     throw new Error(message);
   }
   return body as T;
@@ -54,14 +60,32 @@ export function createCloudService(deviceId: string): DeviceService {
   // The command endpoint independently checks access and controller state.
   let recentRead: { startedAt: number; result: Promise<DeviceSnapshot> } | null = null;
   async function readStatus(startedAt: number): Promise<DeviceSnapshot> {
-    const result = await appApi<CloudStatusResponse>(`app-status?device_id=${encodeURIComponent(deviceId)}`);
+    const path = `app-status?device_id=${encodeURIComponent(deviceId)}`;
+    // Only reads can be replayed. Never retry a command or an authorization failure.
+    async function read() {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4000);
+      try {
+        return await appApi<CloudStatusResponse>(path, { signal: controller.signal });
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+    const result = await read().catch(async error => {
+      if (!(error instanceof TemporaryStatusError || error instanceof TypeError || error?.name === "AbortError")) throw error;
+      await new Promise(resolve => setTimeout(resolve, 300));
+      startedAt = Date.now();
+      return read();
+    });
     const d = result.device;
     const st = result.status;
-    // Anchor the server's report age to the beginning of this request so a
-    // slow response or a phone clock offset cannot extend the live window.
+    // A new heartbeat can arrive between starting the GET and receiving its response.
+    // With no server clock, use the actual report timestamp as the absolute deadline.
     const seen = st?.last_seen_at ?? null;
-    const serverNow = result.server_time ? Date.parse(result.server_time) : startedAt;
-    const reportExpiresAt = seen ? startedAt + ONLINE_WINDOW_MS - (serverNow - Date.parse(seen)) : 0;
+    const receivedAt = Date.now();
+    const serverNow = result.server_time ? Date.parse(result.server_time) : receivedAt;
+    const anchor = result.server_time ? startedAt : receivedAt;
+    const reportExpiresAt = seen ? anchor + ONLINE_WINDOW_MS - (serverNow - Date.parse(seen)) : 0;
     const fresh = connectionFromLastSeen(seen, serverNow);
     const connection = fresh === "online" && (Date.now() >= reportExpiresAt || st?.state === "OFFLINE" ||
       (typeof navigator !== "undefined" && navigator.onLine === false)) ? "offline" : fresh;

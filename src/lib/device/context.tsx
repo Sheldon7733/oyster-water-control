@@ -132,6 +132,7 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
     let polling = false;
     let wakePending = false;
     let fastUntil = 0;
+    let recoveryDelay = 500;
     const poll = async () => {
       if (polling) { wakePending = true; return; }
       polling = true;
@@ -143,7 +144,20 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       if (pending && waitingStarted === null) waitingStarted = Date.now();
       if (!pending) waitingStarted = null;
       const delay = service.kind === "cloud" ? waitingRefreshDelay(commands, waitingStarted ?? Date.now()) : service.kind === "demo" ? 1000 : 2000;
-      const next = wakePending ? 0 : Date.now() < fastUntil ? Math.min(delay, 450) : delay;
+      let next = Date.now() < fastUntil ? Math.min(delay, 450) : delay;
+      if (service.kind === "cloud") {
+        const latest = snapshotRef.current;
+        if (latest?.connection === "online") {
+          recoveryDelay = 500;
+          // Request another heartbeat before the current one ages out.
+          const remaining = (latest.reportExpiresAt ?? Infinity) - Date.now();
+          next = Math.min(next, Math.max(750, remaining - 3500));
+        } else {
+          next = Math.min(next, recoveryDelay);
+          recoveryDelay = Math.min(5000, recoveryDelay * 2);
+        }
+      }
+      if (wakePending) next = 0;
       wakePending = false;
       timer = setTimeout(() => void poll(), next);
     };
@@ -156,7 +170,18 @@ export function DeviceProvider({ children }: { children: ReactNode }) {
       clearTimeout(timer);
       void poll();
     });
+    function resume() {
+      if (service?.kind !== "cloud" || document.hidden || navigator.onLine === false) return;
+      clearTimeout(timer);
+      void poll();
+    }
+    window.addEventListener("online", resume);
+    window.addEventListener("pageshow", resume);
+    document.addEventListener("visibilitychange", resume);
     return () => {
+      window.removeEventListener("online", resume);
+      window.removeEventListener("pageshow", resume);
+      document.removeEventListener("visibilitychange", resume);
       cancelled = true;
       off?.();
       clearTimeout(timer);

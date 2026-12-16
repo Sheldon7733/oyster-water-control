@@ -16,13 +16,13 @@ export function DemoBanner() {
 }
 
 export function AppShell({ title, children, nav = true }: { title?: string; children: ReactNode; nav?: boolean }) {
-  const { service, snapshot, isDemo } = useDevice();
+  const { service, snapshot, isDemo, error } = useDevice();
   const badges = isDemo ? [] : service?.kind === "ble" ? [
     { text: snapshot?.bleConnected ? "BLE connected" : "BLE disconnected", good: !!snapshot?.bleConnected },
     { text: snapshot?.wifiConnected === true ? "ESP32 Wi-Fi connected" : snapshot?.wifiConnected === false ? "ESP32 Wi-Fi disconnected" : "ESP32 Wi-Fi unknown", good: snapshot?.wifiConnected === true },
     { text: "Control: Bluetooth selected", good: false },
   ] : service?.kind === "cloud" ? [
-    { text: snapshot?.connection === "online" ? "Recent device report" : snapshot?.lastSeenAt ? "Unit offline" : "Cloud: no device reports", good: snapshot?.connection === "online" },
+    { text: snapshot?.connection === "online" ? "Recent device report" : error ? "Status unavailable" : snapshot?.lastSeenAt ? "Unit offline" : "Checking device", good: snapshot?.connection === "online" },
     { text: snapshot?.connection === "online" ? "Remote control enabled" : "Remote control unavailable", good: snapshot?.connection === "online" },
   ] : [];
   return (

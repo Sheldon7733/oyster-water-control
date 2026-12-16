@@ -168,14 +168,17 @@
 .hero-label,.night-outputs h2 { margin:0; font:700 .65rem/1.4 var(--font-sans); text-transform:uppercase; letter-spacing:.13em }
 .hero-copy h1 { font:normal clamp(2.4rem,11vw,3.5rem)/1.1 Georgia,serif; letter-spacing:-.04em; margin:.24rem 0 .35rem; }
 .hero-mode { font-size:.82rem; line-height:1.4 }
-.hero-runtime { display:flex; align-items:baseline; gap:.6rem; font-size:.73rem; margin-top:.9rem }
+.hero-runtime { display:grid; gap:.22rem; margin-top:1rem; border-top:1px solid #ffffff38; padding-top:.8rem }
+.hero-runtime span { font-size:.72rem; font-weight:600; letter-spacing:.09em; text-transform:uppercase }
+.hero-runtime b { font-size:clamp(1.8rem,11vw,3.35rem); line-height:1.12; letter-spacing:-.045em; overflow-wrap:anywhere }
+.dark .hero-runtime b { color:var(--primary) }
 .hero-runtime b,.unit-id { font-family:ui-monospace,monospace; font-variant-numeric:tabular-nums }
-.water-contour { position:absolute; z-index:-1; right:-8rem; bottom:-6.5rem; width:24rem; height:8rem; border:1px solid #80dacf80; border-radius:50%; transform:rotate(-17deg); box-shadow:0 -9px 0 #09656a,0 -10px 0 #78cabc,0 -21px 0 #09656a,0 -22px 0 #65b3a9,0 -35px 0 #09656a,0 -36px 0 #55a29d }
+.water-contour { position:absolute; z-index:-1; right:-8rem; bottom:-7.6rem; width:24rem; height:8rem; border:1px solid #80dacf80; border-radius:50%; transform:rotate(-17deg); box-shadow:0 -9px 0 #09656a,0 -10px 0 #78cabc,0 -21px 0 #09656a,0 -22px 0 #65b3a9,0 -35px 0 #09656a,0 -36px 0 #55a29d }
 .dark .cycle-hero { background:transparent; padding:.35rem 0 .85rem; border-radius:0; border-bottom:1px solid var(--border); color:var(--foreground); }
 .dark .hero-label,.dark .night-outputs h2 { color:var(--primary) }
 .dark .hero-copy h1 { font-family:ui-monospace,monospace; font-weight:700; text-transform:uppercase; font-size:clamp(2rem,9vw,2.8rem) }
 .dark .water-contour { display:none }
-.dark .hero-runtime { justify-content:space-between }
+.dark .hero-runtime { border-color:var(--border) }
 .night-outputs { display:none }
 .dark .night-outputs { display:block; margin:.8rem 0; padding-bottom:.8rem; border-bottom:1px solid var(--border) }
 .night-outputs > div { display:flex; flex-wrap:wrap; gap:.45rem .85rem; margin-top:.4rem }
